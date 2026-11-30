@@ -1,0 +1,12 @@
+# GigaCode internal files
+.gigacode_vsc/plans/
+.gigacode_vsc/agent-manager.json
+
+# Database
+forum.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.env
