@@ -63,6 +63,7 @@ body {
   <div class="tab active" data-tab="submit">Подать инициативу</div>
   <div class="tab" data-tab="list">Уже предложенные идеи <span class="tab-count" id="tabCount">...</span></div>
 </div>
+<div id="stageBanner" class="stage-banner" style="display:none"></div>
 <div class="content">
   <div class="tab-content active" id="submitTab"></div>
   <div class="tab-content" id="listTab"></div>
@@ -235,6 +236,22 @@ body {
   background: #e8f5e9;
   color: #2e7d32;
 }
+/* Stage banner */
+.stage-banner {
+  background: #fff3e0;
+  color: #e65100;
+  padding: 10px 16px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  border-bottom: 2px solid #ff9800;
+}
+/* Embed mode */
+body.embed-mode { margin: 0; padding: 0; }
+body.embed-mode .header { display: none; }
+body.embed-mode .tabs { border-bottom: none; }
+body.embed-mode .content { padding: 8px; max-width: 100%; }
+body.embed-mode .stage-banner { display: none; }
 </style>
 
 <div id="wizard" class="wizard">
@@ -361,6 +378,56 @@ const state = {
   loading: false,
   dupDebounce: null,
 };
+
+// --- DataAdapter: abstracts local API vs Supabase ---
+const SUPABASE_URL = window.__SUPABASE_URL__ || '';
+const SUPABASE_ANON_KEY = window.__SUPABASE_ANON_KEY__ || '';
+const APP_STAGE = window.__APP_STAGE__ || 'FORUM_OFFLINE';
+
+const DataAdapter = {
+  getStage() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('stage') || APP_STAGE || 'FORUM_OFFLINE';
+  },
+  getEmbedMode() {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('embed') === 'true';
+  },
+  async fetchInitiatives(params = {}) {
+    if (this.getStage() === 'FORUM_OFFLINE' || !SUPABASE_URL) {
+      const qs = new URLSearchParams(params).toString();
+      return fetch(`/api/initiatives/public?${qs}`).then(r => r.json());
+    } else {
+      const qs = new URLSearchParams(params).toString();
+      return fetch(`${SUPABASE_URL}/rest/v1/initiatives?${qs}`, {
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Prefer': 'return=representation',
+        },
+      }).then(r => r.json());
+    }
+  },
+  async submitInitiative(data) {
+    if (this.getStage() === 'FORUM_OFFLINE' || !SUPABASE_URL) {
+      return fetch('/api/initiatives', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    } else {
+      return fetch(`${SUPABASE_URL}/rest/v1/initiatives`, {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation',
+        },
+        body: JSON.stringify(data),
+      });
+    }
+  },
+};
+
+// Apply embed mode
+document.body.classList.toggle('embed-mode', DataAdapter.getEmbedMode());
 
 const TRACKS = {
   routes: 'Туристические маршруты',
@@ -520,8 +587,7 @@ async function checkDuplicates() {
   
   let initiatives = [];
   try {
-    const res = await fetch('/api/initiatives/public?limit=50');
-    initiatives = await res.json();
+    initiatives = await DataAdapter.fetchInitiatives({ limit: '50' });
   } catch (e) { return; }
   
   const matches = [];
@@ -622,17 +688,19 @@ $('btnSubmit').addEventListener('click', async () => {
       target_year: state.year,
     };
     
+    // Add stage for cloud mode
+    const stage = DataAdapter.getStage();
+    if (stage !== 'FORUM_OFFLINE') {
+      body.stage = stage.toLowerCase().replace('_', '_');
+    }
+    
     // Add captcha if shown
     if (captchaSessionId) {
       body.captcha_session = captchaSessionId;
       body.captcha_answer = parseInt($('captchaInput').value);
     }
     
-    const res = await fetch('/api/initiatives', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
+    const res = await DataAdapter.submitInitiative(body);
     
     if (!res.ok) {
       const err = await res.json();
@@ -668,8 +736,7 @@ $('btnSubmit').addEventListener('click', async () => {
 // Recent initiatives after submit
 async function loadRecent(highlightId) {
   try {
-    const res = await fetch('/api/initiatives/public?limit=5');
-    const initiatives = await res.json();
+    const initiatives = await DataAdapter.fetchInitiatives({ limit: '5' });
     const list = $('recentList');
     list.innerHTML = initiatives.map(init => {
       const sourceClass = init.source === 'online' ? 'online' : 'offline';
@@ -746,8 +813,8 @@ async function loadList() {
 
 async function renderList(filter, search) {
   try {
-    const res = await fetch('/api/initiatives/public?limit=100');
-    let initiatives = await res.json();
+    const res = await DataAdapter.fetchInitiatives({ limit: '100' });
+    let initiatives = await res;
     
     if (filter !== 'all') initiatives = initiatives.filter(i => i.track === filter);
     if (search) initiatives = initiatives.filter(i => i.title.toLowerCase().includes(search.toLowerCase()));
@@ -758,7 +825,10 @@ async function renderList(filter, search) {
       return;
     }
     
-    container.innerHTML = initiatives.map(init => {
+    // Check if any initiative has dao_proposal_url
+    const hasDaoUrl = initiatives.some(i => i.dao_proposal_url);
+    
+    let html = initiatives.map(init => {
       const sourceClass = init.source === 'online' ? 'online' : 'offline';
       const sourceLabel = init.source === 'online' ? '🌐 Онлайн' : '📍 В зале';
       return `
@@ -769,9 +839,24 @@ async function renderList(filter, search) {
         </div>
         <div class="list-item-title">${init.title}</div>
         <div class="list-item-meta">${init.location_audience} · ${init.target_year} · ${new Date(init.created_at).toLocaleDateString('ru-RU')}</div>
+        ${init.dao_proposal_url ? `<div style="margin-top:6px"><a href="${init.dao_proposal_url}" target="_blank" rel="noopener" style="color:#1a237e;font-size:12px;font-weight:600">🔗 Перейти к голосованию в ДАО Градосфера →</a></div>` : ''}
       </div>
     `;
     }).join('');
+    
+    // Add DAO voting button if any has URL
+    if (hasDaoUrl) {
+      html = `<div style="text-align:center;margin-bottom:16px"><a href="#" id="daoVoteBtn" style="display:inline-block;padding:12px 24px;background:#1a237e;color:white;border-radius:8px;text-decoration:none;font-weight:600">🗳️ Перейти к голосованию в ДАО Градосфера</a></div>` + html;
+      setTimeout(() => {
+        const btn = document.getElementById('daoVoteBtn');
+        if (btn) {
+          const url = initiatives.find(i => i.dao_proposal_url)?.dao_proposal_url;
+          if (url) btn.href = url;
+        }
+      }, 0);
+    }
+    
+    container.innerHTML = html;
   } catch (e) {
     $('listItems').innerHTML = '<div class="error-msg">Ошибка загрузки</div>';
   }
@@ -807,4 +892,24 @@ async function updateTabCount() {
 checkStatus();
 updateTabCount();
 setInterval(updateTabCount, 10000);
+
+// Stage banner
+function showStageBanner() {
+  const banner = $('stageBanner');
+  if (!banner) return;
+  const stage = DataAdapter.getStage();
+  let text = '';
+  if (stage === 'PRE_FORUM') {
+    text = '📋 Идёт предварительный сбор инициатив к Слёту городских сообществ 11 декабря';
+  } else if (stage === 'POST_FORUM') {
+    text = '🗳️ После Слёта — приём новых инициатив и голосование в ДАО Градосфера';
+  } else if (stage === 'FORUM_OFFLINE') {
+    text = '📍 Режим офлайн-форума';
+  }
+  if (text) {
+    banner.textContent = text;
+    banner.style.display = 'block';
+  }
+}
+showStageBanner();
 </script>

@@ -14,13 +14,79 @@ async function importSync(){
     resultDiv.style.color=d.imported>0?'#4caf50':'#ff9800';
     loadTable();
   }catch(e){resultDiv.textContent='Ошибка импорта';resultDiv.style.color='#f44336'}}
+
+// Supabase sync functions
+let SUPABASE_URL = window.__SUPABASE_URL__ || '';
+let SUPABASE_ANON_KEY = window.__SUPABASE_ANON_KEY__ || '';
+let APP_STAGE = window.__APP_STAGE__ || 'FORUM_OFFLINE';
+
+async function loadSyncStatus(){
+  try{
+    const r=await fetch('/api/admin/sync-status',{headers:{'X-PIN':PIN}});
+    const d=await r.json();
+    const el=document.getElementById('syncStatus');
+    if(d.supabase_connected){
+      el.innerHTML=`✅ Подключено к Supabase | Онлайн: ${d.supabase_count} | Локально: ${d.local_count} | Без UID: ${d.unsynced_local}`;
+      el.style.color='#4caf50';
+    } else if(SUPABASE_URL){
+      el.innerHTML='❌ Supabase недоступен';
+      el.style.color='#f44336';
+    } else {
+      el.innerHTML='ℹ️ Supabase не настроен — работает локальный режим';
+      el.style.color='#666';
+    }
+  }catch(e){
+    document.getElementById('syncStatus').textContent='Ошибка загрузки статуса';
+  }
+}
+
+async function syncFromSupabase(){
+  const resultDiv=document.getElementById('syncResult');
+  resultDiv.textContent='Загрузка из Supabase...';
+  resultDiv.style.color='#666';
+  try{
+    const r=await fetch('/api/admin/sync-from-supabase',{method:'POST',headers:{'X-PIN':PIN}});
+    const d=await r.json();
+    resultDiv.textContent=`Загружено: ${d.imported}, пропущено: ${d.skipped}`;
+    resultDiv.style.color=d.imported>0?'#4caf50':'#ff9800';
+    loadTable();
+    loadSyncStatus();
+  }catch(e){resultDiv.textContent='Ошибка загрузки';resultDiv.style.color='#f44336'}
+}
+
+async function syncToSupabase(){
+  const resultDiv=document.getElementById('syncResult');
+  resultDiv.textContent='Выгрузка в Supabase...';
+  resultDiv.style.color='#666';
+  try{
+    const r=await fetch('/api/admin/sync-to-supabase',{method:'POST',headers:{'X-PIN':PIN}});
+    const d=await r.json();
+    resultDiv.textContent=`Синхронизировано: ${d.synced}, ошибок: ${d.errors.length}`;
+    resultDiv.style.color=d.errors.length===0?'#4caf50':'#ff9800';
+    if(d.errors.length>0) resultDiv.textContent+=`\nОшибки: ${d.errors.slice(0,3).join(', ')}`;
+    loadSyncStatus();
+  }catch(e){resultDiv.textContent='Ошибка выгрузки';resultDiv.style.color='#f44336'}
+}
+
+// Load sync status on page load
+if(SUPABASE_URL){
+  loadSyncStatus();
+}
 </script>
 <div class="sync-section" style="margin-top:20px;padding:16px;background:#e8eaf6;border-radius:10px">
-  <h3 style="font-size:15px;margin-bottom:12px">🔄 Синхронизация онлайн-заявок (1–10 декабря)</h3>
+  <h3 style="font-size:15px;margin-bottom:12px">🔄 Синхронизация с Supabase</h3>
+  <div id="syncStatus" style="margin-bottom:12px;font-size:14px">Подключение...</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="btn btn-p" onclick="syncFromSupabase()">📥 Загрузить из Supabase</button>
+    <button class="btn btn-p" onclick="syncToSupabase()">📤 Выгрузить в Supabase</button>
+  </div>
+  <div id="syncResult" style="margin-top:10px;font-size:14px"></div>
+</div>
+<div class="sync-section" style="margin-top:12px;padding:16px;background:#fff3e0;border-radius:10px">
+  <h3 style="font-size:15px;margin-bottom:12px">📦 Файловая синхронизация (1–10 декабря)</h3>
   <button class="btn btn-p" onclick="exportSync()">📤 Скачать пакет для переноса</button>
   <label style="display:block;margin-top:10px;font-size:14px">
     📥 Загрузить пакет с онлайн-сервера
     <input type="file" id="fileImportSync" accept=".json" style="display:block;margin-top:4px">
   </label>
-  <div id="syncResult" style="margin-top:10px;font-size:14px"></div>
 </div></body></html>

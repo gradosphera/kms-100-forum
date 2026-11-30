@@ -122,3 +122,78 @@ PDF использует fallback на Courier. Для красивой кири
 ```bash
 sudo systemctl status hostapd dnsmasq
 ```
+
+---
+
+## Архитектура с Supabase
+
+Приложение поддерживает 3 режима работы через переменную `APP_STAGE`:
+
+| Режим | Описание | Хранение данных |
+|-------|----------|-----------------|
+| `PRE_FORUM` | Предварительный сбор инициатив (1–10 декабря) | Supabase (PostgreSQL) |
+| `FORUM_OFFLINE` | Очный форум (11 декабря) | Локальный SQLite |
+| `POST_FORUM` | После форума — новые идеи | Supabase (PostgreSQL) |
+
+### Схема данных Supabase
+
+Таблица `initiatives` в Supabase:
+- `id` — автоинкрементный ID
+- `external_uid` — UUID для синхронизации между SQLite и Supabase
+- `stage` — фаза: `pre_forum`, `forum_offline`, `post_forum`
+- `track` — площадка: `routes`, `blagoustroystvo`, `events`, `infopolicy`
+- `title`, `location_audience`, `expected_result`, `target_year` — данные инициативы
+- `moderator_status` — статус модерации: `pending`, `supported`, `rejected`
+- `moderator_note` — заметка модератора
+- `dao_proposal_url` — ссылка на голосование в ДАО (POST_FORUM)
+- `device_hash` — хеш устройства для анти-спам
+- `created_at` — время создания
+
+### Развёртывание в Supabase
+
+1. Создайте проект в [Supabase](https://supabase.com)
+2. Выполните `supabase/schema.sql` в SQL Editor или через CLI:
+   ```bash
+   supabase link --project-ref <your-project>
+   supabase db push
+   ```
+
+### Переменные окружения
+
+Скопируйте `.env.example` в `.env` и заполните:
+
+```bash
+cp .env.example .env
+```
+
+| Переменная | Описание | По умолчанию |
+|------------|----------|--------------|
+| `APP_STAGE` | Режим работы | `FORUM_OFFLINE` |
+| `SUPABASE_URL` | URL проекта Supabase | — |
+| `SUPABASE_ANON_KEY` | Анонимный ключ API | — |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role ключ (для записи) | — |
+| `FORUM_PIN` | PIN-код модератора | `2032` |
+| `ONLINE_DEADLINE` | Дедлайн онлайн-режима | `2026-12-10T23:59:59+10:00` |
+
+### Двусторонняя синхронизация
+
+В админ-панели доступны две кнопки:
+
+1. **Загрузить из Supabase** — скачивает все инициативы из облака в локальный SQLite (до форума)
+2. **Выгрузить в Supabase** — отправляет все локальные инициативы в облако (после форума)
+
+Синхронизация использует `external_uid` (UUID) как уникальный ключ для upsert, гарантируя отсутствие дублей.
+
+### DataAdapter
+
+Фронтенд использует абстрактный слой `DataAdapter` в JavaScript, который автоматически определяет режим:
+- `FORUM_OFFLINE` → запросы к локальному FastAPI
+- `PRE_FORUM` / `POST_FORUM` → прямые запросы к Supabase REST API
+
+### Embed-режим
+
+Добавьте `?embed=true` к URL для компактного режима без header и stage banner:
+```
+http://192.168.4.1/?embed=true
+```
+Используется для встраивания формы на основной сайт 100-летия через iframe.

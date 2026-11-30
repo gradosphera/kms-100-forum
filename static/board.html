@@ -310,6 +310,25 @@ const TRACK_COLORS = {
 };
 let previousIds = new Set();
 
+// DataAdapter for board
+const SUPABASE_URL = window.__SUPABASE_URL__ || '';
+const SUPABASE_ANON_KEY = window.__SUPABASE_ANON_KEY__ || '';
+const APP_STAGE = window.__APP_STAGE__ || 'FORUM_OFFLINE';
+
+async function fetchFromSupabase(params = {}) {
+  if (!SUPABASE_URL) return null;
+  const qs = new URLSearchParams(params).toString();
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/initiatives?${qs}`, {
+    headers: {
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+      'Prefer': 'return=representation',
+    },
+  });
+  if (res.ok) return await res.json();
+  return null;
+}
+
 // Load QR codes
 document.getElementById('qrWifi').src = '/api/qr/wifi';
 document.getElementById('qrUrl').src = '/api/qr/url';
@@ -360,6 +379,15 @@ function renderStats(data) {
 // Fetch initiatives
 async function fetchInitiatives() {
   try {
+    // Try Supabase first if configured
+    if (SUPABASE_URL) {
+      const data = await fetchFromSupabase({ limit: '10', order: 'created_at.desc' });
+      if (data && data.length > 0) {
+        renderFeed(data);
+        return;
+      }
+    }
+    // Fallback to local API
     const res = await fetch('/api/initiatives/public?limit=10');
     const data = await res.json();
     renderFeed(data);
