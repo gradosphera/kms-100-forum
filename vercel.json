@@ -1,0 +1,36 @@
+{
+  "rewrites": [
+    {
+      "source": "/tonconnect-manifest.json",
+      "destination": "/api/tonconnect-manifest"
+    },
+    {
+      "source": "/.well-known/tonconnect/manifest.json",
+      "destination": "/api/tonconnect-manifest"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/wallets-v2.json",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    },
+    {
+      "source": "/wallet-icons/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    }
+  ]
+}

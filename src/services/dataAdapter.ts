@@ -1,0 +1,301 @@
+import {
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
+  isCloudMode,
+} from '@/config/env';
+
+// --- Types ---
+
+export interface Initiative {
+  id: number;
+  track: string;
+  title: string;
+  location_audience: string;
+  expected_result?: string;
+  target_year: string;
+  moderator_status: string;
+  moderator_note?: string;
+  source: 'online' | 'offline';
+  ton_wallet?: string;
+  reward_status?: string;
+  external_uid?: string;
+  dao_proposal_url?: string;
+  created_at: string;
+  wallet_masked?: string;
+  has_wallet?: boolean;
+}
+
+export interface Stats {
+  total: number;
+  by_track: Record<string, number>;
+  is_open: boolean;
+}
+
+export interface CaptchaResponse {
+  question: string;
+  answer: number;
+  session_id: string;
+}
+
+export interface InitiativeCreate {
+  track: string;
+  title: string;
+  location_audience: string;
+  expected_result: string;
+  target_year: string;
+  captcha_session?: string;
+  captcha_answer?: number;
+  stage?: string;
+  ton_wallet?: string | null;
+}
+
+export interface SyncStatus {
+  supabase_connected: boolean;
+  supabase_count: number;
+  local_count: number;
+  unsynced_local: number;
+  app_stage: string;
+}
+
+// --- Helpers ---
+
+export function maskTonAddress(wallet: string | null | undefined): string | null {
+  if (!wallet) return null;
+  return `${wallet.slice(0, 4)}...${wallet.slice(-4)}`;
+}
+
+export function validateTonAddress(addr: string): { valid: boolean; error: string } {
+  if (!addr || addr.length !== 48) {
+    return { valid: false, error: 'Адрес TON-кошелька должен содержать ровно 48 символов' };
+  }
+  if (!/^(EQ|UQ)/.test(addr)) {
+    return { valid: false, error: "Адрес должен начинаться с 'EQ' (testnet) или 'UQ' (mainnet)" };
+  }
+  if (!/^[A-Za-z0-9_\-]+$/.test(addr)) {
+    return { valid: false, error: 'Адрес содержит недопустимые символы' };
+  }
+  return { valid: true, error: '' };
+}
+
+// --- Supabase helper ---
+
+function getSupabaseHeaders(): Record<string, string> {
+  return {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+    'Content-Type': 'application/json',
+    Prefer: 'return=representation',
+  };
+}
+
+function buildSupabaseUrl(path: string, params?: Record<string, string>): string {
+  const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+  return `${SUPABASE_URL}/rest/v1/${path}${qs}`;
+}
+
+// --- Local API helpers ---
+
+async function localFetch(url: string, options?: RequestInit): Promise<Response> {
+  const res = await fetch(url, options);
+  if (!res.ok) {
+    const text = await res.text();
+    let detail = text;
+    try {
+      const json = JSON.parse(text);
+      detail = json.detail || text;
+    } catch { /* ignore */ }
+    throw new Error(detail);
+  }
+  return res;
+}
+
+// --- Public API (no auth) ---
+
+export async function fetchStatus(): Promise<{ is_open: boolean }> {
+  const res = await localFetch('/api/status');
+  return res.json();
+}
+
+export async function fetchStats(): Promise<Stats> {
+  const res = await localFetch('/api/stats');
+  return res.json();
+}
+
+export async function fetchPublicInitiatives(
+  track?: string,
+  limit: number = 100,
+  stage?: string
+): Promise<Initiative[]> {
+  const params: Record<string, string> = { limit: String(limit) };
+  if (track) params.track = track;
+  if (stage) params.stage = stage;
+
+  if (isCloudMode && SUPABASE_URL) {
+    const res = await fetch(buildSupabaseUrl('initiatives', { ...params, select: '*' }));
+    if (!res.ok) throw new Error('Supabase fetch failed');
+    const data: any[] = await res.json();
+    return data.map(formatInitiative);
+  }
+
+  const qs = new URLSearchParams(params).toString();
+  const res = await localFetch(`/api/initiatives/public?${qs}`);
+  const data: any[] = await res.json();
+  return data.map(formatInitiative);
+}
+
+// --- Admin API (PIN auth) ---
+
+export async function adminFetch(
+  pin: string,
+  url: string,
+  options?: RequestInit
+): Promise<Response> {
+  const headers: Record<string, string> = {
+    'X-PIN': pin,
+    ...(options?.headers ? (options.headers as Record<string, string>) : {}),
+  };
+  return localFetch(url, { ...options, headers });
+}
+
+export async function adminInitiatives(pin: string, track?: string, stage?: string): Promise<Initiative[]> {
+  const params: Record<string, string> = {};
+  if (track) params.track = track;
+  if (stage) params.stage = stage;
+  const qs = new URLSearchParams(params).toString();
+
+  if (isCloudMode && SUPABASE_URL) {
+    // In cloud mode, admin uses service role via local proxy
+    const res = await adminFetch(pin, `/api/initiatives${qs ? '?' + qs : ''}`);
+    const data: any[] = await res.json();
+    return data.map(formatInitiative);
+  }
+
+  const res = await adminFetch(pin, `/api/initiatives${qs ? '?' + qs : ''}`);
+  const data: any[] = await res.json();
+  return data.map(formatInitiative);
+}
+
+export async function updateInitiative(
+  pin: string,
+  id: number,
+  data: {
+    moderator_status?: string;
+    moderator_note?: string;
+    reward_status?: string;
+  }
+): Promise<boolean> {
+  const res = await adminFetch(pin, `/api/initiatives/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  const json = await res.json();
+  return json.ok === true;
+}
+
+export async function updateState(pin: string, is_open: boolean): Promise<boolean> {
+  const res = await adminFetch(pin, '/api/state', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_open }),
+  });
+  const json = await res.json();
+  return json.ok === true;
+}
+
+export async function fetchSyncStatus(pin: string): Promise<SyncStatus> {
+  const res = await adminFetch(pin, '/api/admin/sync-status');
+  return res.json();
+}
+
+export async function syncFromSupabase(pin: string): Promise<{ imported: number; skipped: number }> {
+  const res = await adminFetch(pin, '/api/admin/sync-from-supabase', { method: 'POST' });
+  return res.json();
+}
+
+export async function syncToSupabase(pin: string): Promise<{ synced: number; errors: string[] }> {
+  const res = await adminFetch(pin, '/api/admin/sync-to-supabase', { method: 'POST' });
+  return res.json();
+}
+
+export async function exportSync(pin: string): Promise<Blob> {
+  const res = await adminFetch(pin, '/api/admin/export-sync');
+  return res.blob();
+}
+
+export async function importSync(pin: string, file: File): Promise<{ imported: number; skipped: number }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await adminFetch(pin, '/api/admin/import-sync', {
+    method: 'POST',
+    body: formData,
+  });
+  return res.json();
+}
+
+export async function exportBlagoRewards(pin: string): Promise<Blob> {
+  const res = await adminFetch(pin, '/api/admin/export-blago-rewards');
+  return res.blob();
+}
+
+// --- Captcha ---
+
+export async function fetchCaptcha(): Promise<CaptchaResponse> {
+  const res = await localFetch('/api/captcha');
+  return res.json();
+}
+
+// --- Create initiative ---
+
+export async function submitInitiative(data: InitiativeCreate): Promise<{ id: number; success: boolean }> {
+  // In cloud mode, submit directly to Supabase
+  if (isCloudMode && SUPABASE_URL) {
+    const res = await fetch(buildSupabaseUrl('initiatives'), {
+      method: 'POST',
+      headers: getSupabaseHeaders(),
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(text);
+    }
+    const json: any = await res.json();
+    return { id: json.id, success: true };
+  }
+
+  // Local mode
+  const res = await fetch('/api/initiatives', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text);
+  }
+  return res.json();
+}
+
+// --- Format ---
+
+function formatInitiative(row: any): Initiative {
+  const wallet = row.ton_wallet || null;
+  return {
+    id: row.id,
+    track: row.track,
+    title: row.title,
+    location_audience: row.location_audience,
+    expected_result: row.expected_result,
+    target_year: row.target_year,
+    moderator_status: row.moderator_status || 'pending',
+    moderator_note: row.moderator_note,
+    source: (row.source === 'online' ? 'online' : 'offline') as 'online' | 'offline',
+    ton_wallet: wallet || undefined,
+    reward_status: row.reward_status || 'none',
+    external_uid: row.external_uid,
+    dao_proposal_url: row.dao_proposal_url,
+    created_at: row.created_at,
+    wallet_masked: maskTonAddress(wallet) || undefined,
+    has_wallet: !!wallet,
+  };
+}
