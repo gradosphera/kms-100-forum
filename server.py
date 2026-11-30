@@ -6,21 +6,35 @@ import io
 import json
 import hashlib
 import secrets
-from datetime import datetime
+import random
+import uuid
+from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import FastAPI, Request, Response, HTTPException, Cookie, Header
+from fastapi import FastAPI, Request, Response, HTTPException, Cookie, Header, UploadFile
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 import sqlite3
 
-app = FastAPI(title="KMS-100 Forum Initiative Collector")
+# Timezone for Komсомольск-на-Амуре (UTC+10)
+try:
+    from zoneinfo import ZoneInfo
+    KAMCHATKA_TZ = ZoneInfo("Asia/Vladivostok")
+except ImportError:
+    KAMCHATKA_TZ = None
 
 # Configuration
 FORUM_PIN = os.environ.get("FORUM_PIN", "2032")
+APP_MODE = os.environ.get("APP_MODE", "ONLINE")  # ONLINE | OFFLINE
+ONLINE_DEADLINE = os.environ.get("ONLINE_DEADLINE", "2026-12-10T23:59:59+10:00")
 DB_PATH = os.path.join(os.path.dirname(__file__), "forum.db")
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "static")
+
+# Captcha storage: {session_id: {"answer": str, "expires": datetime}}
+_captcha_store: dict = {}
+
+app = FastAPI(title="KMS-100 Forum Initiative Collector")
 
 # Track definitions
 TRACKS = {
@@ -40,6 +54,18 @@ def get_db():
     return conn
 
 
+def is_online_phase_active() -> bool:
+    """Check if we're still in the online phase (before deadline)."""
+    try:
+        deadline = datetime.fromisoformat(ONLINE_DEADLINE)
+        if deadline.tzinfo is None:
+            deadline = deadline.replace(tzinfo=KAMCHATKA_TZ if KAMCHATKA_TZ else None)
+        now = datetime.now(deadline.tzinfo) if deadline.tzinfo else datetime.now()
+        return now < deadline
+    except Exception:
+        return True  # If deadline parsing fails, default to online
+
+
 def init_db():
     conn = get_db()
     conn.execute("""
@@ -53,6 +79,8 @@ def init_db():
             target_year TEXT NOT NULL,
             moderator_status TEXT DEFAULT 'pending',
             moderator_note TEXT DEFAULT '',
+            source TEXT DEFAULT 'offline',
+            external_uid TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -62,11 +90,40 @@ def init_db():
             value TEXT
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )
+    """)
     # Default: is_open = true
     try:
         conn.execute("INSERT INTO system_state (key, value) VALUES ('is_open', 'true')")
     except sqlite3.IntegrityError:
         pass
+    # Default settings
+    try:
+        conn.execute("INSERT INTO settings (key, value) VALUES ('online_deadline', ?)",
+                      (ONLINE_DEADLINE,))
+    except sqlite3.IntegrityError:
+        pass
+    try:
+        conn.execute("INSERT INTO settings (key, value) VALUES ('app_mode', ?)", (APP_MODE,))
+    except sqlite3.IntegrityError:
+        pass
+
+    # Migration: add source column if missing
+    try:
+        conn.execute("ALTER TABLE initiatives ADD COLUMN source TEXT DEFAULT 'offline'")
+    except sqlite3.OperationalError:
+        pass  # column already exists
+
+    # Migration: add external_uid column if missing
+    try:
+        conn.execute("ALTER TABLE initiatives ADD COLUMN external_uid TEXT")
+    except sqlite3.OperationalError:
+        pass  # column already exists
+
     conn.commit()
     conn.close()
 
@@ -82,6 +139,42 @@ class InitiativeCreate(BaseModel):
     location_audience: str
     expected_result: str
     target_year: str
+    captcha_session: Optional[str] = None
+    captcha_answer: Optional[int] = None
+
+
+# --- Captcha ---
+
+def generate_captcha() -> tuple[str, str, str]:
+    """Generate a math captcha. Returns (question, answer, session_id)."""
+    ops = ['+', '-']
+    op = random.choice(ops)
+    a, b = random.randint(1, 20), random.randint(1, 20)
+    if op == '-' and a < b:
+        a, b = b, a
+    answer = a + b if op == '+' else a - b
+    question = f"Сколько будет {a} {op} {b}?"
+    session_id = str(uuid.uuid4())
+    _captcha_store[session_id] = {
+        "answer": str(answer),
+        "expires": datetime.now(KAMCHATKA_TZ) + timedelta(seconds=120) if KAMCHATKA_TZ else datetime.now() + timedelta(seconds=120),
+    }
+    # Cleanup expired entries
+    now = datetime.now(KAMCHATKA_TZ) if KAMCHATKA_TZ else datetime.now()
+    expired = [k for k, v in _captcha_store.items() if v["expires"] < now]
+    for k in expired:
+        del _captcha_store[k]
+    return question, str(answer), session_id
+
+
+@app.get("/api/captcha")
+async def api_captcha():
+    question, answer, session_id = generate_captcha()
+    return {
+        "question": question,
+        "answer": int(answer),
+        "session_id": session_id,
+    }
 
 
 # --- Device Hash ---
@@ -158,7 +251,7 @@ async def api_status():
 @app.get("/api/initiatives/public")
 async def api_initiatives_public(track: Optional[str] = None, limit: int = 100):
     conn = get_db()
-    query = "SELECT id, track, title, location_audience, target_year, created_at FROM initiatives WHERE moderator_status != 'rejected'"
+    query = "SELECT id, track, title, location_audience, target_year, created_at, source FROM initiatives WHERE moderator_status != 'rejected'"
     params = []
     if track:
         query += " AND track = ?"
@@ -177,6 +270,7 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100):
             "location_audience": row["location_audience"],
             "target_year": row["target_year"],
             "created_at": row["created_at"],
+            "source": row["source"] or "offline",
         })
     return result
 
@@ -204,13 +298,13 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
     # Get or create device_id
     if not device_id:
         device_id = secrets.token_urlsafe(32)
-    
+
     device_hash = get_device_hash(request, device_id)
-    
+
     # Validate track
     if data.track not in TRACKS:
         raise HTTPException(status_code=400, detail="Неверная площадка")
-    
+
     # Check if form is open
     conn = get_db()
     row = conn.execute("SELECT value FROM system_state WHERE key='is_open'").fetchone()
@@ -218,14 +312,45 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
     if not is_open:
         conn.close()
         raise HTTPException(status_code=403, detail="Приём заявок закрыт")
-    
-    # Check spam: max 5 per device
+
+    # ONLINE mode: additional checks
+    if APP_MODE == "ONLINE" and is_online_phase_active():
+        # Validate captcha
+        captcha_answer = data.captcha_answer if hasattr(data, 'captcha_answer') else None
+        captcha_session = data.captcha_session if hasattr(data, 'captcha_session') else None
+        if not captcha_answer or not captcha_session:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Необходимо решить капчу")
+
+        # Check captcha answer
+        captcha_data = _captcha_store.get(captcha_session)
+        if not captcha_data:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Капча истекла. Обновите страницу.")
+        if captcha_data["answer"] != str(captcha_answer):
+            conn.close()
+            raise HTTPException(status_code=400, detail="Неверный ответ на капчу")
+
+        # Remove used captcha
+        del _captcha_store[captcha_session]
+
+        # Check spam: max 3 per day per device
+        deadline_for_daily = (datetime.now(KAMCHATKA_TZ) if KAMCHATKA_TZ else datetime.now()) - timedelta(days=1)
+        daily_count = conn.execute(
+            "SELECT COUNT(*) as cnt FROM initiatives WHERE device_hash=? AND created_at >= ?",
+            (device_hash, deadline_for_daily.isoformat())
+        ).fetchone()["cnt"]
+        if daily_count >= 3:
+            conn.close()
+            raise HTTPException(status_code=429, detail="Лимит: максимум 3 инициативы в сутки с одного устройства")
+
+    # Check spam: max 5 per device (always)
     count = conn.execute("SELECT COUNT(*) as cnt FROM initiatives WHERE device_hash=?", (device_hash,)).fetchone()["cnt"]
     if count >= 5:
         conn.close()
         raise HTTPException(status_code=429, detail="Лимит: максимум 5 инициатив с одного устройства")
-    
-    # Check spam: min 15s interval
+
+    # Check spam: min 15s interval (always)
     last = conn.execute("SELECT created_at FROM initiatives WHERE device_hash=? ORDER BY id DESC LIMIT 1", (device_hash,)).fetchone()
     if last:
         last_time = datetime.fromisoformat(last["created_at"].replace("Z", "+00:00"))
@@ -233,16 +358,20 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
         if (now - last_time).total_seconds() < 15:
             conn.close()
             raise HTTPException(status_code=429, detail="Подождите 15 секунд перед следующей отправкой")
-    
+
+    # Determine source
+    source = 'online' if APP_MODE == "ONLINE" and is_online_phase_active() else 'offline'
+    external_uid = str(uuid.uuid4())
+
     # Insert
     conn.execute(
-        "INSERT INTO initiatives (device_hash, track, title, location_audience, expected_result, target_year) VALUES (?, ?, ?, ?, ?, ?)",
-        (device_hash, data.track, data.title, data.location_audience, data.expected_result, data.target_year)
+        "INSERT INTO initiatives (device_hash, track, title, location_audience, expected_result, target_year, source, external_uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (device_hash, data.track, data.title, data.location_audience, data.expected_result, data.target_year, source, external_uid)
     )
     new_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
     conn.commit()
     conn.close()
-    
+
     response = Response(content=json.dumps({"id": new_id, "success": True}), media_type="application/json")
     response.set_cookie(key="device_id", value=device_id, httponly=True, samesite="lax")
     return response
@@ -272,7 +401,7 @@ async def api_update_state(x_pin: Optional[str] = Header(None), data: dict = ...
 async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Optional[str] = None):
     check_pin(x_pin)
     conn = get_db()
-    query = "SELECT * FROM initiatives"
+    query = "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, moderator_status, moderator_note, source, external_uid, created_at FROM initiatives"
     params = []
     if track:
         query += " WHERE track = ?"
@@ -282,7 +411,20 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
     conn.close()
     result = []
     for row in rows:
-        result.append(dict(row))
+        result.append({
+            "id": row["id"],
+            "device_hash": row["device_hash"],
+            "track": row["track"],
+            "title": row["title"],
+            "location_audience": row["location_audience"],
+            "expected_result": row["expected_result"],
+            "target_year": row["target_year"],
+            "moderator_status": row["moderator_status"],
+            "moderator_note": row["moderator_note"],
+            "source": row["source"] or "offline",
+            "external_uid": row["external_uid"],
+            "created_at": row["created_at"],
+        })
     return result
 
 
@@ -360,15 +502,15 @@ async def api_export_pdf(track: str, x_pin: Optional[str] = Header(None)):
         (track,)
     ).fetchall()
     conn.close()
-    
+
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)
     width, height = A4
-    
+
     # Title
     c.setFont("Helvetica-Bold", 16)
     c.drawString(20 * mm, height - 20 * mm, f"Инициативы: {TRACKS[track]}")
-    
+
     # Table
     y = height - 40 * mm
     c.setFont("Helvetica", 10)
@@ -377,9 +519,14 @@ async def api_export_pdf(track: str, x_pin: Optional[str] = Header(None)):
             c.showPage()
             y = height - 20 * mm
             c.setFont("Helvetica", 10)
-        
+
+        source = row.get('source') or 'offline'
+        source_label = "[Онлайн]" if source == 'online' else "[Очно]"
+
         c.drawString(20 * mm, y, f"#{row['id']}")
         c.drawString(40 * mm, y, str(row['title']))
+        # Source label on the right side
+        c.drawString(width - 40 * mm, y, source_label)
         y -= 15 * mm
         if y < 30 * mm:
             c.showPage()
@@ -462,6 +609,108 @@ async def api_export_dao_json(x_pin: Optional[str] = Header(None)):
         media_type="application/zip",
         headers={"Content-Disposition": "attachment; filename=dao-json.zip"}
     )
+
+
+# --- API: Export/Import Sync ---
+
+@app.get("/api/admin/export-sync")
+async def api_export_sync(x_pin: Optional[str] = Header(None)):
+    check_pin(x_pin)
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, "
+        "moderator_status, moderator_note, source, external_uid, created_at "
+        "FROM initiatives WHERE moderator_status != 'rejected' ORDER BY id"
+    ).fetchall()
+    conn.close()
+
+    initiatives = []
+    for row in rows:
+        initiatives.append(dict(row))
+
+    # Generate checksum
+    data_str = json.dumps(initiatives, sort_keys=True, ensure_ascii=False)
+    checksum = hashlib.sha256(data_str.encode()).hexdigest()
+
+    export_data = {
+        "version": 1,
+        "exported_at": datetime.now(KAMCHATKA_TZ).isoformat() if KAMCHATKA_TZ else datetime.now().isoformat(),
+        "checksum": checksum,
+        "count": len(initiatives),
+        "initiatives": initiatives,
+    }
+
+    return Response(
+        content=json.dumps(export_data, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=online_initiatives_sync.json"}
+    )
+
+
+@app.post("/api/admin/import-sync")
+async def api_import_sync(x_pin: Optional[str] = Header(None), file: UploadFile = ...):
+    check_pin(x_pin)
+
+    content = await file.read()
+    try:
+        export_data = json.loads(content)
+    except json.JSONDecodeError:
+        raise HTTPException(status_code=400, detail="Неверный формат JSON")
+
+    # Verify checksum
+    if "initiatives" in export_data:
+        data_str = json.dumps(export_data["initiatives"], sort_keys=True, ensure_ascii=False)
+        expected_checksum = hashlib.sha256(data_str.encode()).hexdigest()
+        if export_data.get("checksum") != expected_checksum:
+            raise HTTPException(status_code=400, detail="Контрольная сумма не совпадает")
+
+    conn = get_db()
+    imported = 0
+    skipped = 0
+
+    for init in export_data.get("initiatives", []):
+        external_uid = init.get("external_uid")
+        if not external_uid:
+            skipped += 1
+            continue
+
+        # Check if already exists
+        existing = conn.execute(
+            "SELECT 1 FROM initiatives WHERE external_uid = ?", (external_uid,)
+        ).fetchone()
+
+        if existing:
+            skipped += 1
+        else:
+            try:
+                conn.execute(
+                    """INSERT INTO initiatives
+                       (device_hash, track, title, location_audience, expected_result, target_year,
+                        moderator_status, moderator_note, source, external_uid, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        init.get("device_hash", ""),
+                        init.get("track", ""),
+                        init.get("title", ""),
+                        init.get("location_audience", ""),
+                        init.get("expected_result", ""),
+                        init.get("target_year", ""),
+                        init.get("moderator_status", "pending"),
+                        init.get("moderator_note", ""),
+                        init.get("source", "online"),
+                        external_uid,
+                        init.get("created_at", datetime.now().isoformat()),
+                    )
+                )
+                imported += 1
+            except sqlite3.Error:
+                skipped += 1
+
+    conn.commit()
+    conn.close()
+
+    return {"imported": imported, "skipped": skipped}
 
 
 # --- Main ---

@@ -220,6 +220,21 @@ body {
   margin-bottom: 12px; font-size: 14px; text-align: center;
 }
 .loading { text-align: center; padding: 20px; color: #666; }
+/* Source badge */
+.source-badge {
+  font-size: 0.75em;
+  padding: 2px 8px;
+  border-radius: 12px;
+  margin-left: 6px;
+}
+.source-badge.online {
+  background: #e3f2fd;
+  color: #1565c0;
+}
+.source-badge.offline {
+  background: #e8f5e9;
+  color: #2e7d32;
+}
 </style>
 
 <div id="wizard" class="wizard">
@@ -295,6 +310,14 @@ body {
   <div class="step" id="step3">
     <div class="step-title">Проверьте и отправьте</div>
     <div class="preview-card" id="previewCard"></div>
+    <div class="form-group" id="captchaGroup" style="display:none">
+      <label class="form-label">Решите пример для подтверждения</label>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span id="captchaQuestion" style="font-size:18px;font-weight:700;color:#1a237e;white-space:nowrap"></span>
+        <input type="number" class="form-input" id="captchaInput" style="width:120px" placeholder="Ответ">
+      </div>
+      <div id="captchaError" style="color:#c62828;font-size:13px;margin-top:4px;display:none"></div>
+    </div>
     <div class="btn-row">
       <button class="btn btn-secondary" id="btnBack3">Назад</button>
       <button class="btn btn-primary" id="btnSubmit">Отправить инициативу</button>
@@ -538,6 +561,7 @@ $('btnNext2').addEventListener('click', () => {
   
   renderPreview();
   setStep(3);
+  loadCaptcha();
 });
 
 // Step 3: Preview
@@ -567,27 +591,63 @@ function renderPreview() {
   `;
 }
 
+// Captcha
+let captchaSessionId = null;
+
+async function loadCaptcha() {
+  try {
+    const res = await fetch('/api/captcha');
+    const data = await res.json();
+    captchaSessionId = data.session_id;
+    $('captchaQuestion').textContent = data.question;
+    $('captchaGroup').style.display = 'block';
+    $('captchaInput').value = '';
+    $('captchaError').style.display = 'none';
+  } catch (e) {
+    $('captchaGroup').style.display = 'none';
+  }
+}
+
 // Submit
 $('btnSubmit').addEventListener('click', async () => {
   $('btnSubmit').disabled = true;
   $('btnSubmit').textContent = 'Отправка...';
   
   try {
+    const body = {
+      track: state.selectedTrack,
+      title: state.title,
+      location_audience: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : ''),
+      expected_result: state.result,
+      target_year: state.year,
+    };
+    
+    // Add captcha if shown
+    if (captchaSessionId) {
+      body.captcha_session = captchaSessionId;
+      body.captcha_answer = parseInt($('captchaInput').value);
+    }
+    
     const res = await fetch('/api/initiatives', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        track: state.selectedTrack,
-        title: state.title,
-        location_audience: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : ''),
-        expected_result: state.result,
-        target_year: state.year,
-      }),
+      body: JSON.stringify(body),
     });
     
     if (!res.ok) {
       const err = await res.json();
-      alert(err.detail || 'Ошибка отправки');
+      if (err.detail) {
+        if (err.detail.includes('капч') || err.detail.includes('Капч')) {
+          $('captchaError').textContent = err.detail;
+          $('captchaError').style.display = 'block';
+          // Reload captcha on error
+          loadCaptcha();
+        } else {
+          alert(err.detail);
+        }
+      } else {
+        alert('Ошибка отправки');
+      }
       $('btnSubmit').disabled = false;
       $('btnSubmit').textContent = 'Отправить инициативу';
       return;
@@ -611,13 +671,17 @@ async function loadRecent(highlightId) {
     const res = await fetch('/api/initiatives/public?limit=5');
     const initiatives = await res.json();
     const list = $('recentList');
-    list.innerHTML = initiatives.map(init => `
+    list.innerHTML = initiatives.map(init => {
+      const sourceClass = init.source === 'online' ? 'online' : 'offline';
+      const sourceLabel = init.source === 'online' ? '🌐' : '📍';
+      return `
       <div class="recent-item${init.id === highlightId ? ' highlight' : ''}">
-        <div class="recent-id">#${init.id} — ${init.track_name}</div>
+        <div class="recent-id">#${init.id} <span class="source-badge ${sourceClass}">${sourceLabel}</span> — ${init.track_name}</div>
         <div class="recent-title">${init.title}</div>
         <div class="recent-meta">${init.target_year}</div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   } catch (e) {}
 }
 
@@ -638,6 +702,7 @@ function resetWizard() {
   state.audience = [];
   state.result = '';
   state.year = '';
+  captchaSessionId = null;
   $('inputTitle').value = '';
   $('inputResult').value = '';
   $('btnNext1').disabled = true;
@@ -645,6 +710,7 @@ function resetWizard() {
   document.querySelectorAll('.radio-item').forEach(r => r.classList.remove('selected'));
   document.querySelectorAll('.checkbox-item').forEach(c => c.classList.remove('selected'));
   $('dupHint').classList.remove('visible');
+  $('captchaGroup').style.display = 'none';
 }
 
 // --- List tab ---
@@ -692,16 +758,20 @@ async function renderList(filter, search) {
       return;
     }
     
-    container.innerHTML = initiatives.map(init => `
+    container.innerHTML = initiatives.map(init => {
+      const sourceClass = init.source === 'online' ? 'online' : 'offline';
+      const sourceLabel = init.source === 'online' ? '🌐 Онлайн' : '📍 В зале';
+      return `
       <div class="list-item">
         <div class="list-item-header">
-          <span class="list-item-id">#${init.id}</span>
+          <span class="list-item-id">#${init.id}<span class="source-badge ${sourceClass}">${sourceLabel}</span></span>
           <span class="list-item-badge badge-${init.track}">${init.track_name}</span>
         </div>
         <div class="list-item-title">${init.title}</div>
         <div class="list-item-meta">${init.location_audience} · ${init.target_year} · ${new Date(init.created_at).toLocaleDateString('ru-RU')}</div>
       </div>
-    `).join('');
+    `;
+    }).join('');
   } catch (e) {
     $('listItems').innerHTML = '<div class="error-msg">Ошибка загрузки</div>';
   }

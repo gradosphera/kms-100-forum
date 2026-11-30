@@ -197,6 +197,21 @@ html, body {
 .badge-blagoustroystvo { background: #4CAF50; }
 .badge-events { background: #FF9800; }
 .badge-infopolicy { background: #9C27B0; }
+/* Source badge */
+.source-badge {
+  font-size: min(1vw, 10px);
+  padding: 2px min(0.6vw, 6px);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.source-badge.online {
+  background: rgba(33,150,243,0.3);
+  color: #90caf9;
+}
+.source-badge.offline {
+  background: rgba(76,175,80,0.3);
+  color: #a5d6a7;
+}
 .card-title {
   font-size: min(2.2vw, 22px);
   font-weight: 700;
@@ -368,11 +383,14 @@ function renderFeed(data) {
   
   let html = '';
   data.forEach((item, i) => {
+    const sourceClass = item.source === 'online' ? 'online' : 'offline';
+    const sourceLabel = item.source === 'online' ? '🌐 Онлайн' : '📍 Очно';
     html += `
       <div class="card" style="animation-delay: ${i * 0.05}s">
         <div class="card-header">
           <span class="card-id">#${item.id}</span>
           <span class="card-badge badge-${item.track}">${TRACKS[item.track] || item.track}</span>
+          <span class="source-badge ${sourceClass}">${sourceLabel}</span>
         </div>
         <div class="card-title">${escapeHtml(item.title)}</div>
         <div class="card-meta">
