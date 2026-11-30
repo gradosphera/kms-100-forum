@@ -1,0 +1,33 @@
+[Unit]
+Description=KMS-100 Forum Kiosk Display
+After=graphical.target forum.service
+
+[Service]
+Type=simple
+User=pi
+Environment=DISPLAY=:0
+Environment=XAUTHORITY=/home/pi/.Xauthority
+ExecStart=/usr/bin/chromium-browser \
+  --kiosk \
+  --no-first-run \
+  --noerrdialogs \
+  --disable-features=TranslateUI \
+  --disable-infobars \
+  --disable-hang-monitor \
+  --disable-popup-blocking \
+  --disable-default-apps \
+  --disable-extensions \
+  --disable-sync \
+  --disable-translate \
+  --disable-background-timer-throttling \
+  --disable-renderer-backgrounding \
+  --disable-backgrounding-occluded-windows \
+  --window-size=1920,1080 \
+  http://192.168.4.1/board
+Restart=on-failure
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical.target

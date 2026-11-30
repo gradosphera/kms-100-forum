@@ -1,6 +1,7 @@
 # GigaCode internal files
 .gigacode_vsc/plans/
 .gigacode_vsc/agent-manager.json
+.gigacode_vsc/run-script
 
 # Database
 forum.db
