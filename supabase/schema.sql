@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS initiatives (
     moderator_status TEXT NOT NULL DEFAULT 'pending',
     moderator_note TEXT,
     dao_proposal_url TEXT,
+    ton_wallet TEXT,
+    reward_status TEXT DEFAULT 'none' NOT NULL,
     device_hash TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );
@@ -42,6 +44,7 @@ CREATE POLICY "anon_insert" ON initiatives
         char_length(expected_result) <= 2000 AND
         char_length(moderator_note) <= 1000 AND
         char_length(dao_proposal_url) <= 500 AND
+        char_length(ton_wallet) <= 64 AND
         char_length(device_hash) <= 64 AND
         track IN ('routes', 'blagoustroystvo', 'events', 'infopolicy') AND
         target_year IN ('2027-2028', '2029-2030', '2032') AND

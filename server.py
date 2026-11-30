@@ -102,6 +102,8 @@ def init_db():
             moderator_status TEXT DEFAULT 'pending',
             moderator_note TEXT DEFAULT '',
             source TEXT DEFAULT 'offline',
+            ton_wallet TEXT,
+            reward_status TEXT DEFAULT 'none',
             external_uid TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
@@ -152,6 +154,18 @@ def init_db():
     except sqlite3.OperationalError:
         pass  # column already exists
 
+    # Migration: add ton_wallet column if missing
+    try:
+        conn.execute("ALTER TABLE initiatives ADD COLUMN ton_wallet TEXT")
+    except sqlite3.OperationalError:
+        pass  # column already exists
+
+    # Migration: add reward_status column if missing
+    try:
+        conn.execute("ALTER TABLE initiatives ADD COLUMN reward_status TEXT DEFAULT 'none'")
+    except sqlite3.OperationalError:
+        pass  # column already exists
+
     conn.commit()
     conn.close()
 
@@ -170,6 +184,31 @@ class InitiativeCreate(BaseModel):
     captcha_session: Optional[str] = None
     captcha_answer: Optional[int] = None
     stage: Optional[str] = None  # Supplied by client in PRE/POST_FORUM mode
+    ton_wallet: Optional[str] = None
+
+
+def validate_ton_address(addr: str) -> tuple[bool, str]:
+    """
+    Проверяет формат TON-адреса:
+    - 48 символов
+    - начинается на 'EQ' (testnet) или 'UQ' (mainnet user-friendly)
+    - допустимые символы: A-Z, a-z, 0-9, '-', '_' (Base64URL)
+    """
+    if not addr or len(addr) != 48:
+        return False, "Адрес TON-кошелька должен содержать ровно 48 символов"
+    if not (addr.startswith('EQ') or addr.startswith('UQ')):
+        return False, "Адрес должен начинаться с 'EQ' (testnet) или 'UQ' (mainnet)"
+    import re
+    if not re.match(r'^[A-Za-z0-9_\-]+$', addr):
+        return False, "Адрес содержит недопустимые символы"
+    return True, ""
+
+
+def mask_ton_address(wallet: str) -> str | None:
+    """Маскирует TON-адрес: первые 4 + '...' + последние 4 символа."""
+    if not wallet:
+        return None
+    return f"{wallet[:4]}...{wallet[-4:]}"
 
 
 # --- Captcha ---
@@ -314,6 +353,7 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
         data = data[:limit]
         result = []
         for row in data:
+            wallet = row.get("ton_wallet")
             result.append({
                 "id": row["id"],
                 "track": row["track"],
@@ -324,11 +364,13 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
                 "created_at": row["created_at"].isoformat() if isinstance(row.get("created_at"), datetime) else row.get("created_at"),
                 "source": "online",
                 "dao_proposal_url": row.get("dao_proposal_url"),
+                "has_wallet": bool(wallet),
+                "wallet_masked": mask_ton_address(wallet),
             })
         return result
 
     conn = get_db()
-    query = "SELECT id, track, title, location_audience, target_year, created_at, source, dao_proposal_url FROM initiatives WHERE moderator_status != 'rejected'"
+    query = "SELECT id, track, title, location_audience, target_year, created_at, source, dao_proposal_url, ton_wallet FROM initiatives WHERE moderator_status != 'rejected'"
     params = []
     if track:
         query += " AND track = ?"
@@ -347,6 +389,7 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
     conn.close()
     result = []
     for row in rows:
+        wallet = row["ton_wallet"]
         result.append({
             "id": row["id"],
             "track": row["track"],
@@ -357,6 +400,8 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
             "created_at": row["created_at"],
             "source": row["source"] or "offline",
             "dao_proposal_url": row["dao_proposal_url"],
+            "has_wallet": bool(wallet),
+            "wallet_masked": mask_ton_address(wallet),
         })
     return result
 
@@ -390,6 +435,14 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
     # Validate track
     if data.track not in TRACKS:
         raise HTTPException(status_code=400, detail="Неверная площадка")
+
+    # Validate ton_wallet if provided
+    ton_wallet = None
+    if data.ton_wallet:
+        valid, msg = validate_ton_address(data.ton_wallet)
+        if not valid:
+            raise HTTPException(status_code=400, detail=msg)
+        ton_wallet = data.ton_wallet.strip()
 
     # Determine stage
     stage = data.stage or APP_STAGE
@@ -457,8 +510,8 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
 
         # Insert
         conn.execute(
-            "INSERT INTO initiatives (device_hash, track, title, location_audience, expected_result, target_year, source, external_uid) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (device_hash, data.track, data.title, data.location_audience, data.expected_result, data.target_year, source, external_uid)
+            "INSERT INTO initiatives (device_hash, track, title, location_audience, expected_result, target_year, source, external_uid, ton_wallet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (device_hash, data.track, data.title, data.location_audience, data.expected_result, data.target_year, source, external_uid, ton_wallet)
         )
         new_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
         conn.commit()
@@ -481,6 +534,7 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
                     "expected_result": data.expected_result,
                     "target_year": data.target_year,
                     "device_hash": device_hash,
+                    "ton_wallet": ton_wallet,
                 },
             )
             if resp.status_code not in (201, 200):
@@ -546,11 +600,13 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
                 "external_uid": str(row["external_uid"]) if row.get("external_uid") else None,
                 "created_at": row["created_at"].isoformat() if isinstance(row.get("created_at"), datetime) else row.get("created_at"),
                 "dao_proposal_url": row.get("dao_proposal_url"),
+                "ton_wallet": row.get("ton_wallet"),
+                "reward_status": row.get("reward_status", "none"),
             })
         return result
 
     conn = get_db()
-    query = "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, moderator_status, moderator_note, source, external_uid, dao_proposal_url, created_at FROM initiatives"
+    query = "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at FROM initiatives"
     params = []
     if track:
         query += " WHERE track = ?"
@@ -589,6 +645,8 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
             "external_uid": row["external_uid"],
             "created_at": row["created_at"],
             "dao_proposal_url": row["dao_proposal_url"],
+            "ton_wallet": row["ton_wallet"],
+            "reward_status": row["reward_status"] or "none",
         })
     return result
 
@@ -597,7 +655,7 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
 async def api_update_initiative(id: int, x_pin: Optional[str] = Header(None), data: dict = ...):
     check_pin(x_pin)
     conn = get_db()
-    allowed_fields = ["title", "location_audience", "expected_result", "moderator_status", "moderator_note"]
+    allowed_fields = ["title", "location_audience", "expected_result", "moderator_status", "moderator_note", "reward_status"]
     updates = []
     params = []
     for field in allowed_fields:
@@ -778,6 +836,47 @@ async def api_export_dao_json(x_pin: Optional[str] = Header(None)):
 
 # --- API: Export/Import Sync ---
 
+@app.get("/api/admin/export-blago-rewards")
+async def api_export_blago_rewards(x_pin: Optional[str] = Header(None)):
+    """Export BLG rewards ledger for approved initiatives with TON wallets."""
+    check_pin(x_pin)
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT id, ton_wallet, reward_status FROM initiatives "
+        "WHERE moderator_status IN ('supported', 'alternative') AND ton_wallet IS NOT NULL"
+    ).fetchall()
+    conn.close()
+
+    # Group by wallet address
+    wallet_groups: dict[str, dict] = {}
+    for row in rows:
+        addr = row["ton_wallet"]
+        if addr not in wallet_groups:
+            wallet_groups[addr] = {
+                "address": addr,
+                "amount": 0,
+                "initiative_ids": [],
+                "reward_status": row["reward_status"] or "none",
+            }
+        wallet_groups[addr]["amount"] += 1
+        wallet_groups[addr]["initiative_ids"].append(row["id"])
+
+    recipients = sorted(wallet_groups.values(), key=lambda x: x["address"])
+
+    export_data = {
+        "jetton_master": "EQBlaryI1HCY6hIlW9giBoqKGtuMHfxlULZOhD6UyzpqLcll",
+        "decimals": 0,
+        "exported_at": datetime.now(KAMCHATKA_TZ).isoformat() if KAMCHATKA_TZ else datetime.now().isoformat(),
+        "recipients": recipients,
+    }
+
+    return Response(
+        content=json.dumps(export_data, ensure_ascii=False, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": "attachment; filename=blago_rewards.json"}
+    )
+
 @app.get("/api/admin/export-sync")
 async def api_export_sync(x_pin: Optional[str] = Header(None)):
     check_pin(x_pin)
@@ -785,7 +884,7 @@ async def api_export_sync(x_pin: Optional[str] = Header(None)):
     conn = get_db()
     rows = conn.execute(
         "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, "
-        "moderator_status, moderator_note, source, external_uid, created_at "
+        "moderator_status, moderator_note, source, external_uid, ton_wallet, reward_status, created_at "
         "FROM initiatives WHERE moderator_status != 'rejected' ORDER BY id"
     ).fetchall()
     conn.close()
@@ -852,8 +951,8 @@ async def api_import_sync(x_pin: Optional[str] = Header(None), file: UploadFile 
                 conn.execute(
                     """INSERT INTO initiatives
                        (device_hash, track, title, location_audience, expected_result, target_year,
-                        moderator_status, moderator_note, source, external_uid, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        moderator_status, moderator_note, source, external_uid, ton_wallet, reward_status, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         init.get("device_hash", ""),
                         init.get("track", ""),
@@ -865,6 +964,8 @@ async def api_import_sync(x_pin: Optional[str] = Header(None), file: UploadFile 
                         init.get("moderator_note", ""),
                         init.get("source", "online"),
                         external_uid,
+                        init.get("ton_wallet"),
+                        init.get("reward_status", "none"),
                         init.get("created_at", datetime.now().isoformat()),
                     )
                 )
@@ -918,8 +1019,8 @@ async def api_sync_from_supabase(x_pin: Optional[str] = Header(None)):
                 conn.execute(
                     """INSERT INTO initiatives
                        (device_hash, track, title, location_audience, expected_result, target_year,
-                        moderator_status, moderator_note, source, external_uid, dao_proposal_url, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         init.get("device_hash", ""),
                         init.get("track", ""),
@@ -932,6 +1033,8 @@ async def api_sync_from_supabase(x_pin: Optional[str] = Header(None)):
                         "online",
                         str(external_uid),
                         init.get("dao_proposal_url"),
+                        init.get("ton_wallet"),
+                        init.get("reward_status", "none"),
                         created_at or datetime.now(KAMCHATKA_TZ).isoformat() if KAMCHATKA_TZ else datetime.now().isoformat(),
                     )
                 )
@@ -955,7 +1058,7 @@ async def api_sync_to_supabase(x_pin: Optional[str] = Header(None)):
     conn = get_db()
     rows = conn.execute(
         "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, "
-        "moderator_status, moderator_note, source, external_uid, dao_proposal_url, created_at "
+        "moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at "
         "FROM initiatives ORDER BY id"
     ).fetchall()
     conn.close()
@@ -975,6 +1078,8 @@ async def api_sync_to_supabase(x_pin: Optional[str] = Header(None)):
             "source": row["source"] or "offline",
             "external_uid": row["external_uid"],
             "dao_proposal_url": row["dao_proposal_url"],
+            "ton_wallet": row["ton_wallet"],
+            "reward_status": row["reward_status"] or "none",
             "created_at": row["created_at"],
         })
 

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Инициативы — Слёт городских сообществ</title>
+<script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -236,6 +237,48 @@ body {
   background: #e8f5e9;
   color: #2e7d32;
 }
+/* DAO badge */
+.dao-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  background: linear-gradient(135deg, #FFD700, #FFA000);
+  color: #3e2723;
+  margin-left: 6px;
+}
+/* Blago section */
+.blago-section {
+  background: #e8f5e9;
+  border: 2px solid #4caf50;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+.blago-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2e7d32;
+  user-select: none;
+}
+.blago-header:hover { background: #c8e6c9; }
+.blago-body {
+  padding: 0 16px 16px;
+  display: none;
+}
+.blago-body.open { display: block; }
+.blago-desc {
+  font-size: 13px;
+  color: #388e3c;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
 /* Stage banner */
 .stage-banner {
   background: #fff3e0;
@@ -327,6 +370,25 @@ body.embed-mode .stage-banner { display: none; }
   <div class="step" id="step3">
     <div class="step-title">Проверьте и отправьте</div>
     <div class="preview-card" id="previewCard"></div>
+    <div class="blago-section" id="blagoSection">
+      <div class="blago-header" id="blagoHeader">
+        <span>💎 Хотите получить жетон «Благо» за вашу идею и голосовать за будущее города?</span>
+        <span id="blagoToggle">▼</span>
+      </div>
+      <div class="blago-body" id="blagoBody">
+        <p class="blago-desc">
+          Необязательно. Укажите TON-кошелёк, если хотите получить вознаграждение
+          в жетонах Благо (BLG) после рассмотрения инициативы и участвовать
+          в голосовании ДАО «Градосфера».
+        </p>
+        <div id="tonConnectButton"></div>
+        <div class="form-group" style="margin-top:12px">
+          <label class="form-label">Или вставьте адрес TON-кошелька вручную (UQ... / EQ...)</label>
+          <input type="text" class="form-input" id="manualTonWallet"
+                 placeholder="UQ..." maxlength="48">
+        </div>
+      </div>
+    </div>
     <div class="form-group" id="captchaGroup" style="display:none">
       <label class="form-label">Решите пример для подтверждения</label>
       <div style="display:flex;gap:10px;align-items:center">
@@ -425,6 +487,63 @@ const DataAdapter = {
     }
   },
 };
+
+// --- TON Connect UI ---
+let TON_CONNECT_UI = null;
+try { TON_CONNECT_UI = window.TonConnectUI; } catch(e) { console.warn('TON Connect UI недоступен'); }
+
+let tonWalletAddress = '';
+const manualTonWallet = $('manualTonWallet');
+
+if (TON_CONNECT_UI && SUPABASE_URL) {
+  try {
+    const tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
+      manifestUrl: '/tonconnect-manifest.json',
+      buttonRootId: 'tonConnectButton'
+    });
+
+    const savedWallet = localStorage.getItem('kms100_ton_wallet');
+    if (savedWallet) {
+      manualTonWallet.value = savedWallet;
+      tonWalletAddress = savedWallet;
+    }
+
+    tonConnectUI.onStatusChange(wallet => {
+      if (wallet) {
+        tonWalletAddress = wallet.account.address;
+        manualTonWallet.value = tonWalletAddress;
+        localStorage.setItem('kms100_ton_wallet', tonWalletAddress);
+      } else {
+        tonWalletAddress = '';
+        localStorage.removeItem('kms100_ton_wallet');
+      }
+    });
+  } catch(e) {
+    console.warn('TON Connect init failed:', e);
+  }
+}
+
+// Blago section toggle
+const blagoHeader = $('blagoHeader');
+const blagoBody = $('blagoBody');
+if (blagoHeader && blagoBody) {
+  blagoHeader.addEventListener('click', () => {
+    const isOpen = blagoBody.classList.toggle('open');
+    $('blagoToggle').textContent = isOpen ? '▲' : '▼';
+  });
+}
+
+// Manual wallet input handler
+if (manualTonWallet) {
+  manualTonWallet.addEventListener('input', () => {
+    tonWalletAddress = manualTonWallet.value.trim();
+    if (tonWalletAddress) {
+      localStorage.setItem('kms100_ton_wallet', tonWalletAddress);
+    } else {
+      localStorage.removeItem('kms100_ton_wallet');
+    }
+  });
+}
 
 // Apply embed mode
 document.body.classList.toggle('embed-mode', DataAdapter.getEmbedMode());
@@ -686,6 +805,7 @@ $('btnSubmit').addEventListener('click', async () => {
       location_audience: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : ''),
       expected_result: state.result,
       target_year: state.year,
+      ton_wallet: manualTonWallet.value.trim() || null,
     };
     
     // Add stage for cloud mode
@@ -741,9 +861,10 @@ async function loadRecent(highlightId) {
     list.innerHTML = initiatives.map(init => {
       const sourceClass = init.source === 'online' ? 'online' : 'offline';
       const sourceLabel = init.source === 'online' ? '🌐' : '📍';
+      const daoBadge = init.has_wallet ? ' <span class="dao-badge" title="Участник ДАО Градосфера">💎</span>' : '';
       return `
       <div class="recent-item${init.id === highlightId ? ' highlight' : ''}">
-        <div class="recent-id">#${init.id} <span class="source-badge ${sourceClass}">${sourceLabel}</span> — ${init.track_name}</div>
+        <div class="recent-id">#${init.id} <span class="source-badge ${sourceClass}">${sourceLabel}</span> — ${init.track_name}${daoBadge}</div>
         <div class="recent-title">${init.title}</div>
         <div class="recent-meta">${init.target_year}</div>
       </div>
@@ -831,13 +952,14 @@ async function renderList(filter, search) {
     let html = initiatives.map(init => {
       const sourceClass = init.source === 'online' ? 'online' : 'offline';
       const sourceLabel = init.source === 'online' ? '🌐 Онлайн' : '📍 В зале';
+      const daoBadge = init.has_wallet ? '<span class="dao-badge" title="Участник ДАО Градосфера">💎 Участник ДАО</span>' : '';
       return `
       <div class="list-item">
         <div class="list-item-header">
           <span class="list-item-id">#${init.id}<span class="source-badge ${sourceClass}">${sourceLabel}</span></span>
           <span class="list-item-badge badge-${init.track}">${init.track_name}</span>
         </div>
-        <div class="list-item-title">${init.title}</div>
+        <div class="list-item-title">${init.title}${daoBadge}</div>
         <div class="list-item-meta">${init.location_audience} · ${init.target_year} · ${new Date(init.created_at).toLocaleDateString('ru-RU')}</div>
         ${init.dao_proposal_url ? `<div style="margin-top:6px"><a href="${init.dao_proposal_url}" target="_blank" rel="noopener" style="color:#1a237e;font-size:12px;font-weight:600">🔗 Перейти к голосованию в ДАО Градосфера →</a></div>` : ''}
       </div>

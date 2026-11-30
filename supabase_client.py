@@ -11,11 +11,11 @@ logger = logging.getLogger(__name__)
 # Supabase REST API field mapping from our SQLite columns
 # Supabase columns: id, external_uid, stage, track, title, location_audience,
 #                   expected_result, target_year, moderator_status, moderator_note,
-#                   dao_proposal_url, device_hash, created_at
+#                   dao_proposal_url, ton_wallet, reward_status, device_hash, created_at
 SUPABASE_COLUMNS = [
     "id", "external_uid", "stage", "track", "title", "location_audience",
     "expected_result", "target_year", "moderator_status", "moderator_note",
-    "dao_proposal_url", "device_hash", "created_at",
+    "dao_proposal_url", "ton_wallet", "reward_status", "device_hash", "created_at",
 ]
 
 
@@ -112,6 +112,8 @@ class SupabaseClient:
                         "moderator_status": init.get("moderator_status", "pending"),
                         "moderator_note": init.get("moderator_note"),
                         "dao_proposal_url": init.get("dao_proposal_url"),
+                        "ton_wallet": init.get("ton_wallet"),
+                        "reward_status": init.get("reward_status", "none"),
                         "device_hash": init.get("device_hash"),
                         "created_at": init.get("created_at"),
                     },
@@ -134,6 +136,8 @@ class SupabaseClient:
                             "moderator_status": init.get("moderator_status", "pending"),
                             "moderator_note": init.get("moderator_note"),
                             "dao_proposal_url": init.get("dao_proposal_url"),
+                            "ton_wallet": init.get("ton_wallet"),
+                            "reward_status": init.get("reward_status", "none"),
                             "device_hash": init.get("device_hash"),
                         },
                         params={"external_uid": "eq." + str(external_uid)},
