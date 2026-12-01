@@ -28,8 +28,7 @@ export default defineConfig(({ mode }) => {
       rollupOptions: {
         output: {
           manualChunks: {
-            vendor: ['react', 'react-dom'],
-            ui: ['@mui/material', '@emotion/react', '@emotion/styled'],
+            vendor: ['react', 'react-dom', '@emotion/react', '@emotion/styled'],
             ton: ['@tonconnect/ui-react', '@tonconnect/sdk'],
           },
         },
