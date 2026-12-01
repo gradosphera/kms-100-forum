@@ -42,14 +42,14 @@ function FeedCard({ init }: { init: Initiative }) {
         backdropFilter: 'blur(4px)',
       }}
     >
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#90caf9' }}>#{init.id}</Typography>
-        <Chip label={init.track} size="small" sx={{ bgcolor: color, color: 'white', fontSize: '0.7rem' }} />
-        <Chip label={init.source === 'online' ? 'Online' : 'Offline'} size="small" sx={{ fontSize: '0.7rem', bgcolor: init.source === 'online' ? 'rgba(33,150,243,0.3)' : 'rgba(76,175,80,0.3)', color: init.source === 'online' ? '#90caf9' : '#a5d6a7' }} />
-      </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#90caf9' }}>#{init.id}</Typography>
+          <Chip label={init.track} size="small" sx={{ bgcolor: color, color: 'white', fontSize: '0.7rem' }} />
+          <Chip label={init.source === 'online' ? 'Онлайн' : 'Офлайн'} size="small" sx={{ fontSize: '0.7rem', bgcolor: init.source === 'online' ? 'rgba(33,150,243,0.3)' : 'rgba(76,175,80,0.3)', color: init.source === 'online' ? '#90caf9' : '#a5d6a7' }} />
+        </Box>
       <Typography variant="body1" sx={{ fontWeight: 700, color: 'white', lineHeight: 1.3 }}>{init.title}</Typography>
       <Typography variant="caption" sx={{ color: '#90a4ae', mt: 0.5, display: 'block' }}>
-        {'\ud83d\udccd'} {init.location_audience} {'\u00b7'} {'\ud83d\udcc5'} {init.target_year}
+        {'📍'} {init.location_audience} {'·'} {'📅'} {init.target_year}
       </Typography>
     </Paper>
   );
@@ -90,8 +90,8 @@ export default function BoardPage() {
   if (isClosed) {
     return (
       <Box sx={{ textAlign: 'center', py: 6, bgcolor: 'rgba(255,152,0,0.15)', borderRadius: 2, border: '2px solid #FF9800', m: 2 }}>
-        <Typography variant="h4" sx={{ color: '#ffca28', fontWeight: 700, mb: 1 }}>Submission Completed</Typography>
-        <Typography variant="body1" sx={{ color: '#b0bec5' }}>Working on thematic tracks is in progress</Typography>
+        <Typography variant="h4" sx={{ color: '#ffca28', fontWeight: 700, mb: 1 }}>Приём завершён</Typography>
+        <Typography variant="body1" sx={{ color: '#b0bec5' }}>Работа по тематическим направлениям идёт</Typography>
       </Box>
     );
   }
@@ -106,18 +106,18 @@ export default function BoardPage() {
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
           <QRCodeSVG value={`WIFI:T:${wifiPass};S:${wifiSsid};;`} size={200} bgColor="transparent" fgColor="#ffffff" />
           <Typography variant="body2" sx={{ textAlign: 'center', color: '#b0bec5', lineHeight: 1.6 }}>
-            {'1. Scan the QR code\n2. Connect to Wi-Fi KMS-100-FORUM\n3. Fill the form on your phone'}
+            {'1. Отсканируйте QR-код\n2. Подключитесь к Wi-Fi KMS-100-FORUM\n3. Заполните форму на телефоне'}
           </Typography>
           <QRCodeSVG value={pageUrl} size={100} bgColor="transparent" fgColor="#ffffff" />
         </Box>
         {stats && (
           <Paper sx={{ width: '100%', p: 2, bgcolor: 'rgba(255,255,255,0.05)', borderRadius: 2 }}>
-            <Typography variant="h5" sx={{ fontWeight: 700, textAlign: 'center', mb: 1, color: '#ffca28' }}>Statistics</Typography>
+            <Typography variant="h5" sx={{ fontWeight: 700, textAlign: 'center', mb: 1, color: '#ffca28' }}>Статистика</Typography>
             {Object.entries(TRACKS).map(([key, name]) => (
               <StatBar key={key} label={name} count={stats.by_track[key] || 0} maxCount={maxCount} color={TRACK_COLORS[key] || '#607D8B'} />
             ))}
             <Typography variant="h6" sx={{ textAlign: 'center', mt: 1, fontWeight: 800, color: '#ffca28', borderTop: '1px solid rgba(255,255,255,0.1)', pt: 1 }}>
-              Total: {stats.total} initiatives
+              Итого: {stats.total} инициатив
             </Typography>
           </Paper>
         )}
@@ -126,11 +126,11 @@ export default function BoardPage() {
       {/* RIGHT COLUMN */}
       <Box sx={{ width: '65%', p: 3, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <Typography variant="h4" sx={{ fontWeight: 800, mb: 2, color: 'white', textShadow: '0 2px 8px rgba(0,0,0,0.3)' }}>
-          Latest Initiatives
+          Последние инициативы
         </Typography>
         <Box sx={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 1 }}>
           {initiatives.length === 0 ? (
-            <Typography sx={{ textAlign: 'center', py: 8, color: '#546e7a', fontSize: '1.2rem' }}>No initiatives yet. Be the first!</Typography>
+            <Typography sx={{ textAlign: 'center', py: 8, color: '#546e7a', fontSize: '1.2rem' }}>Инициатив пока нет. Будьте первым!</Typography>
           ) : (
             initiatives.map((init) => <FeedCard key={init.id} init={init} />)
           )}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, createContext, useContext } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Box,
@@ -8,8 +8,21 @@ import {
   Tab,
   Typography,
   
-  
 } from '@mui/material';
+
+// --- Tab Context ---
+
+interface TabContextValue {
+  tabValue: number;
+}
+
+const TabContext = createContext<TabContextValue>({ tabValue: 0 });
+
+function useTabContext() {
+  return useContext(TabContext);
+}
+
+export { useTabContext };
 
 // --- Types ---
 
@@ -168,16 +181,18 @@ export default function Layout({ stage, children }: LayoutProps) {
 
       {/* Main content */}
       <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {embedMode ? children : (
-          <>
-            <TabPanel value={tabValue} index={0}>
-              {children}
-            </TabPanel>
-            <TabPanel value={tabValue} index={1}>
-              {children}
-            </TabPanel>
-          </>
-        )}
+        <TabContext.Provider value={{ tabValue }}>
+          {embedMode ? children : (
+            <>
+              <TabPanel value={tabValue} index={0}>
+                {children}
+              </TabPanel>
+              <TabPanel value={tabValue} index={1}>
+                {children}
+              </TabPanel>
+            </>
+          )}
+        </TabContext.Provider>
       </Box>
 
       {/* Toast notifications handled by react-hot-toast globally */}

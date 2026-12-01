@@ -46,18 +46,18 @@ function PinAuth({ onAuthenticated }: { onAuthenticated: () => void }) {
       localStorage.setItem('kms100_admin_auth', 'true');
       onAuthenticated();
     } else {
-      setError('Invalid PIN');
+      setError('Неверный PIN');
     }
   };
 
   return (
     <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', bgcolor: '#f5f7fa' }}>
       <Paper sx={{ p: 4, textAlign: 'center', borderRadius: 2, width: 300 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Admin Panel</Typography>
+        <Typography variant="h5" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Панель администратора</Typography>
         <TextField
           fullWidth
           type="password"
-          label="PIN Code"
+          label="PIN-код"
           value={pin}
           onChange={(e) => { setPin(e.target.value); setError(''); }}
           onKeyDown={(e) => { if (e.key === 'Enter') handleSubmit(); }}
@@ -65,7 +65,7 @@ function PinAuth({ onAuthenticated }: { onAuthenticated: () => void }) {
         />
         {error && <Typography variant="caption" sx={{ color: '#f44336', display: 'block', mb: 1 }}>{error}</Typography>}
         <Button variant="contained" fullWidth onClick={handleSubmit} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>
-          Login
+          Войти
         </Button>
       </Paper>
     </Box>
@@ -78,11 +78,11 @@ function StatusBar({ isOpen, onToggle }: { isOpen: boolean; onToggle: (open: boo
   return (
     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2, p: 2, bgcolor: isOpen ? '#e8f5e9' : '#ffebee', borderRadius: 2 }}>
       <Typography variant="body1" sx={{ fontWeight: 600, color: isOpen ? '#2e7d32' : '#c62828' }}>
-        {isOpen ? 'Open for submissions' : 'Closed'}
+        {isOpen ? 'Приём открыт' : 'Закрыт'}
       </Typography>
       <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button variant="contained" size="small" onClick={() => onToggle(true)} sx={{ bgcolor: '#4caf50', '&:hover': { bgcolor: '#388e3c' } }}>Open</Button>
-        <Button variant="contained" size="small" onClick={() => onToggle(false)} sx={{ bgcolor: '#f44336', '&:hover': { bgcolor: '#d32f2f' } }}>Close</Button>
+        <Button variant="contained" size="small" onClick={() => onToggle(true)} sx={{ bgcolor: '#4caf50', '&:hover': { bgcolor: '#388e3c' } }}>Открыть</Button>
+        <Button variant="contained" size="small" onClick={() => onToggle(false)} sx={{ bgcolor: '#f44336', '&:hover': { bgcolor: '#d32f2f' } }}>Закрыть</Button>
       </Box>
     </Box>
   );
@@ -100,8 +100,8 @@ function StatusCell({ initiative, onUpdate }: { initiative: Initiative; onUpdate
   return (
     <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center', flexWrap: 'wrap' }}>
       <Chip label={initiative.moderator_status} size="small" sx={{ bgcolor: statusColors[initiative.moderator_status] || '#9e9e9e', color: 'white', fontSize: '0.7rem' }} />
-      <Button size="small" onClick={() => onUpdate(initiative.id, { moderator_status: 'approved' })} sx={{ fontSize: '0.65rem', textTransform: 'none', minWidth: 0, px: 0.5, color: '#4caf50' }}>Approve</Button>
-      <Button size="small" onClick={() => onUpdate(initiative.id, { moderator_status: 'rejected' })} sx={{ fontSize: '0.65rem', textTransform: 'none', minWidth: 0, px: 0.5, color: '#f44336' }}>Reject</Button>
+      <Button size="small" onClick={() => onUpdate(initiative.id, { moderator_status: 'approved' })} sx={{ fontSize: '0.65rem', textTransform: 'none', minWidth: 0, px: 0.5, color: '#4caf50' }}>Одобрить</Button>
+      <Button size="small" onClick={() => onUpdate(initiative.id, { moderator_status: 'rejected' })} sx={{ fontSize: '0.65rem', textTransform: 'none', minWidth: 0, px: 0.5, color: '#f44336' }}>Отклонить</Button>
     </Box>
   );
 }
@@ -121,8 +121,8 @@ function AdminTable({ initiatives, onUpdate }: { initiatives: Initiative[]; onUp
   return (
     <Paper sx={{ mb: 2 }}>
       <Box sx={{ p: 2, display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
-        <TextField size="small" placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)} sx={{ flex: 1, minWidth: 200 }} />
-        <Chip label="All" onClick={() => setTrackFilter('all')} sx={{ bgcolor: trackFilter === 'all' ? '#1a237e' : '#f5f5f5', color: trackFilter === 'all' ? 'white' : '#333', fontSize: '0.75rem', cursor: 'pointer' }} />
+        <TextField size="small" placeholder="Поиск..." value={search} onChange={(e) => setSearch(e.target.value)} sx={{ flex: 1, minWidth: 200 }} />
+        <Chip label="Все" onClick={() => setTrackFilter('all')} sx={{ bgcolor: trackFilter === 'all' ? '#1a237e' : '#f5f5f5', color: trackFilter === 'all' ? 'white' : '#333', fontSize: '0.75rem', cursor: 'pointer' }} />
         {Object.entries(TRACKS).map(([key, label]) => (
           <Chip key={key} label={TRACK_ICONS[key] + ' ' + label} onClick={() => setTrackFilter(key)} sx={{ bgcolor: trackFilter === key ? '#1a237e' : '#f5f5f5', color: trackFilter === key ? 'white' : '#333', fontSize: '0.75rem', cursor: 'pointer' }} />
         ))}
@@ -132,12 +132,12 @@ function AdminTable({ initiatives, onUpdate }: { initiatives: Initiative[]; onUp
           <TableHead>
             <TableRow sx={{ bgcolor: '#f5f5f5' }}>
               <TableCell>#</TableCell>
-              <TableCell>Track</TableCell>
-              <TableCell>Title</TableCell>
-              <TableCell>Location</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell>TON Wallet</TableCell>
-              <TableCell>BLG</TableCell>
+              <TableCell>Направление</TableCell>
+              <TableCell>Название</TableCell>
+              <TableCell>Местоположение</TableCell>
+              <TableCell>Статус</TableCell>
+              <TableCell>TON-кошелёк</TableCell>
+              <TableCell>БЛГ</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -179,21 +179,21 @@ function SyncSection({ pin }: { pin: string }) {
   };
 
   const handleSyncFrom = async () => {
-    setSyncResult('Loading from Supabase...');
+    setSyncResult('Загрузка из Supabase...');
     try {
       const data = await syncFromSupabase(pin);
-      setSyncResult(`Imported: ${data.imported}, Skipped: ${data.skipped}`);
+      setSyncResult(`Импортировано: ${data.imported}, Пропущено: ${data.skipped}`);
       loadSyncStatus();
     } catch { setSyncResult('Error loading'); }
   };
 
   const handleSyncTo = async () => {
-    setSyncResult('Uploading to Supabase...');
+    setSyncResult('Загрузка в Supabase...');
     try {
       const data = await syncToSupabase(pin);
-      setSyncResult(`Synced: ${data.synced}, Errors: ${data.errors.length}`);
+      setSyncResult(`Синхронизировано: ${data.synced}, Ошибок: ${data.errors.length}`);
       loadSyncStatus();
-    } catch { setSyncResult('Error uploading'); }
+    } catch { setSyncResult('Ошибка загрузки'); }
   };
 
   const handleExportSync = async () => {
@@ -212,7 +212,7 @@ function SyncSection({ pin }: { pin: string }) {
     try {
       const data = await importSyncFn(pin, e.target.files[0]);
       setSyncResult(`Imported: ${data.imported}, Skipped: ${data.skipped}`);
-    } catch { setSyncResult('Import error'); }
+    } catch { setSyncResult('Ошибка импорта'); }
   };
 
   const handleExportBlago = async () => {
@@ -243,32 +243,32 @@ function SyncSection({ pin }: { pin: string }) {
   return (
     <Box sx={{ mt: 2 }}>
       <Paper sx={{ p: 2, mb: 2, bgcolor: '#e8eaf6', borderRadius: 2 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>Sync with Supabase</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>Синхронизация с Supabase</Typography>
         {syncStatus ? (
           <Typography variant="body2" sx={{ mb: 1, color: syncStatus.supabase_connected ? '#4caf50' : '#f44336' }}>
             {syncStatus.supabase_connected
-              ? `Connected to Supabase | Online: ${syncStatus.supabase_count} | Local: ${syncStatus.local_count} | Unsynced: ${syncStatus.unsynced_local}`
-              : 'Supabase unavailable'}
+              ? `Подключено к Supabase | Онлайн: ${syncStatus.supabase_count} | Локально: ${syncStatus.local_count} | Несинхр: ${syncStatus.unsynced_local}`
+              : 'Supabase недоступен'}
           </Typography>
         ) : (
-          <Typography variant="body2" sx={{ mb: 1, color: '#666' }}>Connecting...</Typography>
+          <Typography variant="body2" sx={{ mb: 1, color: '#666' }}>Подключение...</Typography>
         )}
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          <Button variant="outlined" size="small" onClick={handleSyncFrom}>Load from Supabase</Button>
-          <Button variant="outlined" size="small" onClick={handleSyncTo}>Upload to Supabase</Button>
+          <Button variant="outlined" size="small" onClick={handleSyncFrom}>Загрузить из Supabase</Button>
+          <Button variant="outlined" size="small" onClick={handleSyncTo}>Загрузить в Supabase</Button>
         </Box>
         {syncResult && <Typography variant="caption" sx={{ mt: 1, display: 'block' }}>{syncResult}</Typography>}
       </Paper>
 
       <Paper sx={{ p: 2, mb: 2, bgcolor: '#fff3e0', borderRadius: 2 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>Export</Typography>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>Экспорт</Typography>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          <Button variant="outlined" size="small" onClick={handleExportSync}>Download Sync Package</Button>
-          <Button variant="outlined" size="small" onClick={handleExportBlago}>Export BLG Rewards</Button>
-          <Button variant="outlined" size="small" onClick={handleExportDAO}>Export DAO JSON</Button>
+          <Button variant="outlined" size="small" onClick={handleExportSync}>Скачать пакет синхронизации</Button>
+          <Button variant="outlined" size="small" onClick={handleExportBlago}>Экспорт наград БЛГ</Button>
+          <Button variant="outlined" size="small" onClick={handleExportDAO}>Экспорт DAO JSON</Button>
         </Box>
         <Box sx={{ mt: 1 }}>
-          <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>Upload sync package:</Typography>
+          <Typography variant="caption" sx={{ display: 'block', mb: 0.5 }}>Загрузить пакет синхронизации:</Typography>
           <input type="file" accept=".json" onChange={handleImportSync} />
         </Box>
       </Paper>
@@ -305,10 +305,10 @@ export default function AdminPage() {
       const success = await updateInitiative(pin, id, data);
       if (success) {
         setInitiatives((prev) => prev.map((i) => i.id === id ? { ...i, ...data } : i));
-        toast.success('Updated successfully');
+        toast.success('Успешно обновлено');
       }
     } catch (e: any) {
-      toast.error(e.message || 'Update failed');
+      toast.error(e.message || 'Ошибка обновления');
     }
   };
 
@@ -317,10 +317,10 @@ export default function AdminPage() {
       const success = await updateState(pin, open);
       if (success) {
         setIsOpen(open);
-        toast.success(open ? 'Opened' : 'Closed');
+        toast.success(open ? 'Открыто' : 'Закрыто');
       }
     } catch (e: any) {
-      toast.error(e.message || 'Failed to update state');
+      toast.error(e.message || 'Не удалось обновить состояние');
     }
   };
 
@@ -334,8 +334,8 @@ export default function AdminPage() {
   return (
     <Box sx={{ p: 3 }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, color: '#1a237e' }}>Admin Panel</Typography>
-        <Button variant="outlined" onClick={handleLogout}>Logout</Button>
+        <Typography variant="h5" sx={{ fontWeight: 700, color: '#1a237e' }}>Панель администратора</Typography>
+        <Button variant="outlined" onClick={handleLogout}>Выйти</Button>
       </Box>
       <StatusBar isOpen={isOpen} onToggle={handleToggleState} />
       <AdminTable initiatives={initiatives} onUpdate={handleUpdate} />

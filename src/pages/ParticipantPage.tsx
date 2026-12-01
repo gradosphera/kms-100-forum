@@ -37,9 +37,9 @@ import {
   submitInitiative,
   fetchPublicInitiatives,
   fetchStatus,
-  fetchStats,
 } from '@/services/dataAdapter';
 import TonConnectBlock from '@/components/TonConnectBlock';
+import { useTabContext } from '@/components/Layout';
 
 type WizardStep = 1 | 2 | 3 | 'success';
 
@@ -65,7 +65,7 @@ function DuplicateHint({ matches }: { matches: Initiative[] }) {
         <Box sx={{ px: 2, pb: 1.5 }}>
           {matches.slice(0, 3).map((m) => (
             <Box key={m.id} sx={{ py: 0.5, borderBottom: '1px solid #ffe0b2', fontSize: '0.8rem', color: '#bf360c' }}>
-              {'\u2022'} #{m.id} \u00AB{m.title}\u00BB \u2014 {m.target_year}
+              {'•'} #{m.id} «{m.title}» — {m.target_year}
             </Box>
           ))}
         </Box>
@@ -130,7 +130,7 @@ function AudienceCheckboxes({ value, onChange }: { value: string[]; onChange: (v
   );
 }
 
-function Step1({ state, setState }: { state: WizardState; setState: React.Dispatch<React.SetStateAction<WizardState>> }) {
+function Step1({ state, setState, onNext }: { state: WizardState; setState: React.Dispatch<React.SetStateAction<WizardState>>; onNext: () => void }) {
   return (
     <>
       <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Выберите площадку</Typography>
@@ -148,7 +148,7 @@ function Step1({ state, setState }: { state: WizardState; setState: React.Dispat
         })}
       </Grid>
       <Box sx={{ display: 'flex', gap: 2, mt: 3 }}>
-        <Button variant="contained" fullWidth size="large" disabled={!state.selectedTrack} endIcon={<ChevronRight />} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Далее</Button>
+        <Button variant="contained" fullWidth size="large" disabled={!state.selectedTrack} onClick={onNext} endIcon={<ChevronRight />} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Далее</Button>
       </Box>
     </>
   );
@@ -224,7 +224,7 @@ function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: Wiza
       const body: any = {
         track: state.selectedTrack!,
         title: state.title,
-        location_audience: state.location + (state.audience.length ? ' \u00b7 ' + state.audience.join(', ') : ''),
+        location_audience: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : ''),
         expected_result: state.result,
         target_year: state.year,
         ton_wallet: walletAddress || null,
@@ -232,10 +232,10 @@ function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: Wiza
       if (APP_STAGE !== 'FORUM_OFFLINE') body.stage = APP_STAGE.toLowerCase().replace(/_/g, '_');
       if (captcha) { body.captcha_session = captcha.session_id; body.captcha_answer = parseInt(captchaAnswer); }
       await submitInitiative(body);
-      toast.success('\u0421\u043f\u0430\u0441\u0438\u0431\u043e! \u0412\u0430\u0448\u0430 \u0438\u0434\u0435\u044f \u043f\u0440\u0438\u043d\u044f\u0442\u0430!');
+      toast.success('Спасибо! Ваша идея принята!');
     } catch (e: any) {
-      const msg = e.message || '\u041e\u0448\u0438\u0431\u043a\u0430 \u043e\u0442\u043f\u0440\u0430\u0432\u043a\u0438';
-      if (msg.includes('\u043a\u0430\u043f\u0447') || msg.includes('\u041a\u0430\u043f\u0447')) {
+      const msg = e.message || 'Ошибка отправки';
+      if (msg.includes('капч') || msg.includes('Капч')) {
         setCaptchaError(msg);
         const newCaptcha = await fetchCaptcha().catch(() => null);
         if (newCaptcha) setCaptcha(newCaptcha);
@@ -246,16 +246,16 @@ function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: Wiza
   };
 
   const previewLines = [
-    { label: '\u041f\u043b\u043e\u0449\u0430\u0434\u043a\u0430', value: TRACK_ICONS[state.selectedTrack!] + ' ' + TRACKS[state.selectedTrack!] },
-    { label: '\u0421\u0443\u0442\u044c \u0438\u043d\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044b', value: state.title },
-    { label: '\u0413\u0434\u0435 \u0438 \u0434\u043b\u044f \u043a\u043e\u0433\u043e', value: state.location + (state.audience.length ? ' \u00b7 ' + state.audience.join(', ') : '') },
-    { label: '\u041e\u0436\u0438\u0434\u0430\u0435\u043c\u044b\u0439 \u0440\u0435\u0437\u0443\u043b\u044c\u0442\u0430\u0442', value: state.result || '\u2014' },
-    { label: '\u0421\u0440\u043e\u043a \u0440\u0435\u0430\u043b\u0438\u0437\u0430\u0446\u0438\u0438', value: state.year },
+    { label: 'Площадка', value: TRACK_ICONS[state.selectedTrack!] + ' ' + TRACKS[state.selectedTrack!] },
+    { label: 'Суть инициативы', value: state.title },
+    { label: 'Где и для кого', value: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : '') },
+    { label: 'Ожидаемый результат', value: state.result || '—' },
+    { label: 'Срок реализации', value: state.year },
   ];
 
   return (
     <>
-      <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>\u041f\u0440\u043e\u0432\u0435\u0440\u044c\u0442\u0435 \u0438 \u043e\u0442\u043f\u0440\u0430\u0432\u044c\u0442\u0435</Typography>
+      <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Проверьте и отправьте</Typography>
       <Paper sx={{ bgcolor: '#f5f7fa', borderRadius: 2, p: 2, mb: 2 }}>
         {previewLines.map((line) => (
           <Box key={line.label} sx={{ mb: 1.5 }}>
@@ -267,13 +267,13 @@ function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: Wiza
       <Card sx={{ borderColor: '#4caf50', borderRadius: 2, mb: 2 }}>
         <CardContent sx={{ p: 2 }}>
           <Typography variant="subtitle1" sx={{ color: '#2e7d32', fontWeight: 600, mb: 1 }}>
-            \ud83d\udc8e \u0416\u0435\u0442\u043e\u043d \u00AB\u0411\u043b\u0430\u0433\u043e\u00BB (BLG)
+            💎 Жетон «Благо» (BLG)
           </Typography>
           <Typography variant="body2" sx={{ color: '#388e3c', mb: 2, lineHeight: 1.5 }}>
-            \u041d\u0435\u043e\u0431\u044f\u0437\u0430\u0442\u0435\u043b\u044c\u043d\u043e. \u0423\u043a\u0430\u0436\u0438\u0442\u0435 TON-\u043a\u043e\u0448\u0435\u043b\u044c\u043a, \u0435\u0441\u043b\u0438 \u0445\u043e\u0442\u0438\u0442\u0435 \u043f\u043e\u043b\u0443\u0447\u0438\u0442\u044c \u0432\u043e\u0437\u043d\u0430\u0433\u0440\u0430\u0436\u0434\u0435\u043d\u0438\u0435 \u0432 \u0436\u0435\u0442\u043e\u043d\u0430\u0445 \u0411\u043b\u0430\u0433\u043e (BLG) \u043f\u043e\u0441\u043b\u0435 \u0440\u0430\u0441\u0441\u043c\u043e\u0442\u0440\u0435\u043d\u0438\u044f \u0438\u043d\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u044b \u0438 \u0443\u0447\u0430\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432 \u0433\u043e\u043b\u043e\u0441\u043e\u0432\u0430\u043d\u0438\u0438 \u0414\u0410\u041e \u00AB\u0413\u0440\u0430\u0434\u043e\u0441\u0444\u0435\u0440\u0430\u00BB.
+            Необязательно. Укажите TON-кошельк, если хотите получить вознаграждение в жетонах Благо (BLG) после рассмотрения инициативы и участвовать в голосовании ДАО «Градосфера».
           </Typography>
           <Button size="small" onClick={() => setShowBlago(!showBlago)} sx={{ mb: 1, textTransform: 'none' }}>
-            {showBlago ? '\u0421\u043a\u0440\u044b\u0442\u044c \u0440\u0443\u0447\u043d\u043e\u0439 \u0432\u0432\u043e\u0434' : '\u0418\u043b\u0438 \u0432\u0432\u0435\u0434\u0438\u0442\u0435 \u0430\u0434\u0440\u0435\u0441 \u0432\u0440\u0443\u0447\u043d\u0443\u044e'}
+            {showBlago ? 'Скрыть ручной ввод' : 'Или введите адрес вручную'}
           </Button>
           <Collapse in={showBlago}>
             <TonConnectBlock onWalletChange={handleWalletChange} />
@@ -283,21 +283,21 @@ function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: Wiza
       {captcha && (
         <Box sx={{ mb: 2 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
-            \u0420\u0435\u0448\u0438\u0442\u0435 \u043f\u0440\u0438\u043c\u0435\u0440 \u0434\u043b\u044f \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u0438\u044f
+            Решите пример для подтверждения
           </Typography>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
             <Typography variant="h6" sx={{ color: '#1a237e', whiteSpace: 'nowrap' }}>{captcha.question}</Typography>
-            <TextField size="small" type="number" value={captchaAnswer} onChange={(e) => { setCaptchaAnswer(e.target.value); setCaptchaError(''); }} placeholder="\u041e\u0442\u0432\u0435\u0442" sx={{ width: 120 }} />
+            <TextField size="small" type="number" value={captchaAnswer} onChange={(e) => { setCaptchaAnswer(e.target.value); setCaptchaError(''); }} placeholder="Ответ" sx={{ width: 120 }} />
           </Box>
           {captchaError && <Typography variant="caption" sx={{ color: '#c62828', mt: 0.5, display: 'block' }}>{captchaError}</Typography>}
         </Box>
       )}
       <Box sx={{ display: 'flex', gap: 2, mt: 3 }}>
         <Button variant="outlined" fullWidth size="large" startIcon={<ChevronLeft />} onClick={onBack}>
-          \u041d\u0430\u0437\u0430\u0434
+          Назад
         </Button>
         <Button variant="contained" fullWidth size="large" disabled={submitting} onClick={handleSubmit} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>
-          {submitting ? '\u041e\u0442\u043f\u0440\u0430\u0432\u043a\u0430...' : '\u041e\u0442\u043f\u0440\u0430\u0432\u0438\u0442\u044c \u0438\u043d\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0443'}
+          {submitting ? 'Отправка...' : 'Отправить инициативу'}
         </Button>
       </Box>
     </>
@@ -325,23 +325,23 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
     return true;
   });
 
-  if (loading) return <Typography sx={{ textAlign: 'center', py: 4, color: '#666' }}>Loading...</Typography>;
+  if (loading) return <Typography sx={{ textAlign: 'center', py: 4, color: '#666' }}>Загрузка...</Typography>;
 
   if (filtered.length === 0) {
-    return <Typography sx={{ textAlign: 'center', py: 4, color: '#666' }}>No initiatives yet</Typography>;
+    return <Typography sx={{ textAlign: 'center', py: 4, color: '#666' }}>Инициатив пока нет</Typography>;
   }
 
   return (
     <Box>
       <TextField
         fullWidth
-        placeholder="Search initiatives..."
+        placeholder="Поиск..."
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         sx={{ mb: 2 }}
       />
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
-        <Chip label="All" onClick={() => setTrackFilter('all')} sx={{ bgcolor: trackFilter === 'all' ? '#1a237e' : '#f5f5f5', color: trackFilter === 'all' ? 'white' : '#333', fontSize: '0.8rem' }} />
+        <Chip label="Все" onClick={() => setTrackFilter('all')} sx={{ bgcolor: trackFilter === 'all' ? '#1a237e' : '#f5f5f5', color: trackFilter === 'all' ? 'white' : '#333', fontSize: '0.8rem' }} />
         {Object.entries(TRACKS).map(([key, label]) => (
           <Chip
             key={key}
@@ -360,16 +360,16 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
             <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1a237e' }}>
               #{init.id}
-              <Chip label={init.source === 'online' ? 'Online' : 'Offline'} size="small" sx={{ ml: 1, fontSize: '0.7rem', height: 20 }} />
+              <Chip label={init.source === 'online' ? 'Онлайн' : 'Офлайн'} size="small" sx={{ ml: 1, fontSize: '0.7rem', height: 20 }} />
             </Typography>
             <Chip label={init.track} size="small" sx={{ bgcolor: TRACK_COLORS[init.track] || '#1a237e', color: 'white', fontSize: '0.7rem' }} />
           </Box>
           <Typography variant="body2" sx={{ fontWeight: 600, color: '#333', mb: 0.5 }}>{init.title}</Typography>
-          <Typography variant="caption" sx={{ color: '#666' }}>{init.location_audience} \u00b7 {init.target_year} \u00b7 {new Date(init.created_at).toLocaleDateString('ru-RU')}</Typography>
+          <Typography variant="caption" sx={{ color: '#666' }}>{init.location_audience} · {init.target_year} · {new Date(init.created_at).toLocaleDateString('ru-RU')}</Typography>
           {init.dao_proposal_url && (
             <Box sx={{ mt: 1 }}>
               <a href={init.dao_proposal_url} target="_blank" rel="noopener" style={{ color: '#1a237e', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}>
-                DAO Voting \u2192
+                Голосование ДАО →
               </a>
             </Box>
           )}
@@ -391,9 +391,7 @@ export default function ParticipantPage() {
   });
   const [walletAddress, setWalletAddress] = useState('');
   const [isClosed, setIsClosed] = useState(false);
-  const [tabValue, setTabValue] = useState(0);
   const [trackFilter, setTrackFilter] = useState('all');
-  const [totalCount, setTotalCount] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -403,30 +401,9 @@ export default function ParticipantPage() {
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-    const loadCount = async () => {
-      if (cancelled) return;
-      try {
-        const stats = await fetchStats();
-        setTotalCount(stats.total);
-      } catch { /* ignore */ }
-    };
-    loadCount();
-    const interval = setInterval(loadCount, 30000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const hash = window.location.hash;
-      if (hash === '#list') setTabValue(1);
-    }
-  }, []);
-
   const handleNext2 = () => {
     if (!wizardState.title || !wizardState.location || !wizardState.year) {
-      toast.error('Please fill in all required fields');
+      toast.error('Заполните все обязательные поля');
       return;
     }
     setWizardStep(3);
@@ -441,8 +418,8 @@ export default function ParticipantPage() {
   if (isClosed) {
     return (
       <Box sx={{ textAlign: 'center', py: 6, bgcolor: '#fff3e0', borderRadius: 2, border: '2px solid #ff9800' }}>
-        <Typography variant="h5" sx={{ color: '#e65100', fontWeight: 700, mb: 1 }}>Submission Closed</Typography>
-        <Typography variant="body2" sx={{ color: '#bf360c' }}>Initiative collection is currently closed. Please try again later.</Typography>
+        <Typography variant="h5" sx={{ color: '#e65100', fontWeight: 700, mb: 1 }}>Приём закрыт</Typography>
+        <Typography variant="body2" sx={{ color: '#bf360c' }}>Сбор инициатив временно закрыт. Попробуйте позже.</Typography>
       </Box>
     );
   }
@@ -451,30 +428,21 @@ export default function ParticipantPage() {
     return (
       <Box>
         <Paper sx={{ bgcolor: '#e8f5e9', borderRadius: 2, p: 3, mb: 2, textAlign: 'center' }}>
-          <Typography variant="h5" sx={{ color: '#2e7d32', fontWeight: 700, mb: 1 }}>Thank you! Your idea is accepted!</Typography>
-          <Typography variant="h3" sx={{ color: '#1b5e20', fontWeight: 800 }}>#Success</Typography>
+          <Typography variant="h5" sx={{ color: '#2e7d32', fontWeight: 700, mb: 1 }}>Спасибо! Ваша идея принята!</Typography>
+          <Typography variant="h3" sx={{ color: '#1b5e20', fontWeight: 800 }}>#Успех</Typography>
         </Paper>
         <Box sx={{ display: 'flex', gap: 2 }}>
-          <Button variant="outlined" fullWidth size="large" onClick={() => setTabValue(1)}>View All Ideas</Button>
-          <Button variant="contained" fullWidth size="large" onClick={resetWizard} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Submit Another</Button>
+          <Button variant="outlined" fullWidth size="large" onClick={() => window.location.hash = 'list'}>Все идеи</Button>
+          <Button variant="contained" fullWidth size="large" onClick={resetWizard} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Подать ещё</Button>
         </Box>
       </Box>
     );
   }
 
+  const { tabValue } = useTabContext();
+
   return (
     <Box>
-      <Paper elevation={0} sx={{ borderBottom: 2, borderColor: 'divider', mb: 2 }}>
-        <Box sx={{ display: 'flex', px: 1 }}>
-          <Box sx={{ flex: 1, py: 1.5, textAlign: 'center', cursor: 'pointer', fontWeight: 600, color: tabValue === 0 ? '#1a237e' : '#666', borderBottom: tabValue === 0 ? '3px solid #1a237e' : '3px solid transparent', bgcolor: tabValue === 0 ? '#e8eaf6' : 'transparent' }} onClick={() => setTabValue(0)}>
-            Submit Initiative
-          </Box>
-          <Box sx={{ flex: 1, py: 1.5, textAlign: 'center', cursor: 'pointer', fontWeight: 600, color: tabValue === 1 ? '#1a237e' : '#666', borderBottom: tabValue === 1 ? '3px solid #1a237e' : '3px solid transparent', bgcolor: tabValue === 1 ? '#e8eaf6' : 'transparent' }} onClick={() => setTabValue(1)}>
-            Existing Ideas ({totalCount})
-          </Box>
-        </Box>
-      </Paper>
-
       {tabValue === 0 && (
         <Paper sx={{ p: 3, borderRadius: 2, bgcolor: 'white' }}>
           <Box sx={{ display: 'flex', gap: 1, mb: 3 }}>
@@ -482,7 +450,7 @@ export default function ParticipantPage() {
             <Box sx={{ flex: 1, height: 4, bgcolor: wizardStep > 1 ? '#4caf50' : wizardStep === 1 ? '#1a237e' : '#e0e0e0', borderRadius: 2 }} />
             <Box sx={{ flex: 1, height: 4, bgcolor: wizardStep > 2 ? '#4caf50' : wizardStep === 2 ? '#1a237e' : '#e0e0e0', borderRadius: 2 }} />
           </Box>
-          {wizardStep === 1 && <Step1 state={wizardState} setState={setWizardState} />}
+          {wizardStep === 1 && <Step1 state={wizardState} setState={setWizardState} onNext={() => setWizardStep(2)} />}
           {wizardStep === 2 && <Step2 state={wizardState} setState={setWizardState} onBack={() => setWizardStep(1)} onNext={handleNext2} />}
           {wizardStep === 3 && <Step3 state={wizardState} walletAddress={walletAddress} setWalletAddress={setWalletAddress} onBack={() => setWizardStep(2)} />}
         </Paper>
