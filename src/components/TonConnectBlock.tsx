@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import {
   Card,
   CardContent,
@@ -19,12 +19,12 @@ export default function TonConnectBlock({ onWalletChange }: TonConnectBlockProps
   const [showManual, setShowManual] = useState(false);
 
   // Restore saved wallet from localStorage
-  useState(() => {
+  useEffect(() => {
     const saved = localStorage.getItem('kms100_ton_wallet');
     if (saved) {
       setManualAddress(saved);
     }
-  });
+  }, []);
 
   // Handle manual address input
   const handleManualChange = useCallback(

@@ -424,8 +424,6 @@ export default function ParticipantPage() {
     }
   }, []);
 
-  
-
   const handleNext2 = () => {
     if (!wizardState.title || !wizardState.location || !wizardState.year) {
       toast.error('Please fill in all required fields');
@@ -433,8 +431,6 @@ export default function ParticipantPage() {
     }
     setWizardStep(3);
   };
-
-  
 
   const resetWizard = () => {
     setWizardStep(1);
