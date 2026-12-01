@@ -5,10 +5,11 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills';
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const localApiUrl = env.VITE_LOCAL_API_URL || 'http://127.0.0.1:8000';
+  const base = env.VITE_BASE_URL || './';
 
   return {
     plugins: [react(), nodePolyfills()],
-    base: './',
+    base,
     resolve: {
       alias: {
         '@': '/src',
