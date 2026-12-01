@@ -37,6 +37,7 @@ jobs:
 
       - name: Build
         env:
+          VITE_BASE_URL: /kms-100-forum/
           VITE_APP_STAGE: ${{ vars.VITE_APP_STAGE || 'PRE_FORUM' }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
