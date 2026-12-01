@@ -9,11 +9,13 @@ import theme from './theme';
 const rootElement = document.getElementById('root')!;
 const loadingElement = document.getElementById('loading');
 
+const base = import.meta.env.VITE_BASE_URL || './';
+
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <BrowserRouter>
+      <BrowserRouter basename={base === './' ? undefined : base}>
         <App />
       </BrowserRouter>
     </ThemeProvider>
