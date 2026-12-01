@@ -10,7 +10,7 @@ const manifestUrl = import.meta.env.VITE_TONCONNECT_MANIFEST_URL || '/api/toncon
 
 export default function App() {
   return (
-    <TonConnectUIProvider manifestUrl={manifestUrl}>
+    <TonConnectUIProvider manifestUrl={manifestUrl} analyticsUrl="">
       <Routes>
         <Route
           path="/"
