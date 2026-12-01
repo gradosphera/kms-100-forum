@@ -5,7 +5,6 @@ import {
   CardContent,
   TextField,
   Typography,
-  Alert,
   Collapse,
   Chip,
   Button,
@@ -26,7 +25,6 @@ async function loadWalletsConfig(): Promise<any[]> {
     const res = await fetch('/wallets-v2.json');
     if (!res.ok) throw new Error('Failed to load wallets');
     const wallets: any[] = await res.json();
-    // Transform relative image paths to absolute URLs
     return wallets.map((w) => ({
       ...w,
       image: w.image.startsWith('http')
@@ -34,7 +32,6 @@ async function loadWalletsConfig(): Promise<any[]> {
         : window.location.origin + w.image,
     }));
   } catch {
-    // Fallback: return minimal config
     return [
       {
         name: 'Кошелёк',
@@ -48,13 +45,23 @@ async function loadWalletsConfig(): Promise<any[]> {
   }
 }
 
+// --- Safe wallet hook ---
+
+function useSafeTonWallet(): ReturnType<typeof useTonWallet> | undefined {
+  try {
+    return useTonWallet();
+  } catch {
+    return undefined;
+  }
+}
+
 // --- Component ---
 
 export default function TonConnectBlock({ onWalletChange }: TonConnectBlockProps) {
-  const wallet = useTonWallet();
+  const wallet = useSafeTonWallet();
   const [manualAddress, setManualAddress] = useState<string>('');
   const [manualError, setManualError] = useState<string>('');
-  const [tonConnectError, setTonConnectError] = useState<string | null>(null);
+
   const [showManual, setShowManual] = useState(false);
   const [walletsConfigured, setWalletsConfigured] = useState(false);
 
@@ -67,7 +74,6 @@ export default function TonConnectBlock({ onWalletChange }: TonConnectBlockProps
         const wallets = await loadWalletsConfig();
         if (!mounted) return;
 
-        // Set wallets config globally
         (TonConnectUI as any).setWalletsConfig({ wallets });
         setWalletsConfigured(true);
       } catch {
@@ -88,10 +94,6 @@ export default function TonConnectBlock({ onWalletChange }: TonConnectBlockProps
       setManualError('');
       localStorage.setItem('kms100_ton_wallet', address);
       onWalletChange(address);
-      const btn = document.getElementById('ton-connect-button');
-      if (btn && wallet) {
-        // TonConnect UI button is rendered automatically
-      }
     }
   }, [wallet, onWalletChange]);
 
@@ -128,20 +130,6 @@ export default function TonConnectBlock({ onWalletChange }: TonConnectBlockProps
     [onWalletChange]
   );
 
-  // Handle TON Connect errors (network issues in offline mode)
-  useEffect(() => {
-    // If TonConnectUI exists but wallet is not connected and we're in offline mode,
-    // show manual input as fallback
-    const hasTonConnectUI = typeof window !== 'undefined' && (window as any).TonConnectUI;
-    if (hasTonConnectUI && !wallet && !manualAddress) {
-      // Try to detect if we're offline
-      if (!navigator.onLine) {
-        setTonConnectError('Нет подключения к интернету. Используйте ручной ввод адреса.');
-        setShowManual(true);
-      }
-    }
-  }, [wallet, manualAddress]);
-
   const maskedAddress = maskTonAddress(manualAddress);
 
   return (
@@ -156,15 +144,8 @@ export default function TonConnectBlock({ onWalletChange }: TonConnectBlockProps
           в голосовании ДАО «Градосфера».
         </Typography>
 
-        {/* TON Connect error alert */}
-        {tonConnectError && (
-          <Alert severity="warning" sx={{ mb: 2 }}>
-            {tonConnectError}
-          </Alert>
-        )}
-
         {/* TonConnect button */}
-        {walletsConfigured && !wallet && !tonConnectError && (
+        {walletsConfigured && !wallet && (
           <Box
             sx={{
               mb: 2,

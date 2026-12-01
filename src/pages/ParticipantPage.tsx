@@ -396,21 +396,25 @@ export default function ParticipantPage() {
   const [totalCount, setTotalCount] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
     fetchStatus().then((res) => {
-      if (!res.is_open) setIsClosed(true);
+      if (!cancelled && !res.is_open) setIsClosed(true);
     }).catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     const loadCount = async () => {
+      if (cancelled) return;
       try {
         const stats = await fetchStats();
         setTotalCount(stats.total);
       } catch { /* ignore */ }
     };
     loadCount();
-    const interval = setInterval(loadCount, 10000);
-    return () => clearInterval(interval);
+    const interval = setInterval(loadCount, 30000);
+    return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
   useEffect(() => {
