@@ -140,10 +140,17 @@ export async function fetchPublicInitiatives(
   if (stage) params.stage = stage;
 
   if (isCloudMode && SUPABASE_URL) {
-    const res = await fetch(buildSupabaseUrl('initiatives', { ...params, select: '*' }));
+    const res = await fetch(buildSupabaseUrl('initiatives', params), {
+      headers: { Prefer: 'return=representation' },
+    });
     if (!res.ok) throw new Error('Supabase fetch failed');
     const data: any[] = await res.json();
-    return data.map(formatInitiative);
+    // Supabase doesn't store 'source' — derive from stage
+    return data.map((row) => {
+      const stage = row.stage || 'forum_offline';
+      const source = stage === 'forum_offline' ? 'offline' : 'online';
+      return formatInitiative({ ...row, source });
+    });
   }
 
   const qs = new URLSearchParams(params).toString();
