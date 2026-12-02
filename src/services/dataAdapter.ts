@@ -1,6 +1,7 @@
 import {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
+  API_URL,
   isCloudMode,
 } from '@/config/env';
 
@@ -93,10 +94,18 @@ function buildSupabaseUrl(path: string, params?: Record<string, string>): string
   return `${SUPABASE_URL}/rest/v1/${path}${qs}`;
 }
 
-// --- Local API helpers ---
+// --- API helper (supports direct URL for GitHub Pages + separate backend) ---
+
+function apiPath(url: string): string {
+  // If API_URL is set (GitHub Pages deployment), prepend it
+  if (API_URL) {
+    return `${API_URL}${url}`;
+  }
+  return url;
+}
 
 async function localFetch(url: string, options?: RequestInit): Promise<Response> {
-  const res = await fetch(url, options);
+  const res = await fetch(apiPath(url), options);
   if (!res.ok) {
     const text = await res.text();
     let detail = text;
@@ -263,8 +272,8 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
     return { id: json.id, success: true };
   }
 
-  // Local mode
-  const res = await fetch('/api/initiatives', {
+  // Local/API mode — uses API_URL if set (GitHub Pages + separate backend)
+  const res = await fetch(apiPath('/api/initiatives'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),

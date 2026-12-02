@@ -41,6 +41,7 @@ jobs:
           VITE_APP_STAGE: ${{ vars.VITE_APP_STAGE || 'PRE_FORUM' }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
           VITE_FORUM_PIN: ${{ vars.VITE_FORUM_PIN || '2032' }}
           VITE_TONCONNECT_MANIFEST_URL: ${{ vars.VITE_TONCONNECT_MANIFEST_URL || '/tonconnect-manifest.json' }}
         run: npm run build

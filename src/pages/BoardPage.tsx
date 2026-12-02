@@ -51,6 +51,11 @@ function FeedCard({ init }: { init: Initiative }) {
       <Typography variant="caption" sx={{ color: '#90a4ae', mt: 0.5, display: 'block' }}>
         {'📍'} {init.location_audience} {'·'} {'📅'} {init.target_year}
       </Typography>
+      {init.expected_result && (
+        <Typography variant="body2" sx={{ color: '#b0bec5', mt: 1, fontStyle: 'italic' }}>
+          {'✨'} {init.expected_result}
+        </Typography>
+      )}
     </Paper>
   );
 }
@@ -71,6 +76,8 @@ export default function BoardPage() {
     const loadInitiatives = async () => {
       try {
         const data = await fetchPublicInitiatives(undefined, 10);
+        // Sort by created_at descending (newest first)
+        data.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
         setInitiatives(data);
       } catch { /* ignore */ }
     };

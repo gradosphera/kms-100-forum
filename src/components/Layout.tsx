@@ -14,9 +14,10 @@ import {
 
 interface TabContextValue {
   tabValue: number;
+  setTabValue: (v: number) => void;
 }
 
-const TabContext = createContext<TabContextValue>({ tabValue: 0 });
+const TabContext = createContext<TabContextValue>({ tabValue: 0, setTabValue: () => {} });
 
 function useTabContext() {
   return useContext(TabContext);
@@ -181,7 +182,7 @@ export default function Layout({ stage, children }: LayoutProps) {
 
       {/* Main content */}
       <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <TabContext.Provider value={{ tabValue }}>
+        <TabContext.Provider value={{ tabValue, setTabValue }}>
           {embedMode ? children : (
             <>
               <TabPanel value={tabValue} index={0}>

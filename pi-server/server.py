@@ -30,7 +30,7 @@ except ImportError:
 
 # Configuration
 FORUM_PIN = os.environ.get("FORUM_PIN", "2032")
-APP_MODE = os.environ.get("APP_MODE", "ONLINE")  # ONLINE | OFFLINE (captcha/spam)
+APP_MODE = os.environ.get("APP_MODE", "OFFLINE")  # ONLINE | OFFLINE (captcha/spam)
 APP_STAGE = os.environ.get("APP_STAGE", "FORUM_OFFLINE")  # PRE_FORUM | FORUM_OFFLINE | POST_FORUM
 ONLINE_DEADLINE = os.environ.get("ONLINE_DEADLINE", "2026-12-10T23:59:59+10:00")
 DB_PATH = os.path.join(os.path.dirname(__file__), "forum.db")
@@ -395,6 +395,7 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
                 "track_name": TRACKS.get(row["track"], row["track"]),
                 "title": row["title"],
                 "location_audience": row["location_audience"],
+                "expected_result": row.get("expected_result"),
                 "target_year": row["target_year"],
                 "created_at": row["created_at"].isoformat() if isinstance(row.get("created_at"), datetime) else row.get("created_at"),
                 "source": "online",
@@ -405,7 +406,7 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
         return result
 
     conn = get_db()
-    query = "SELECT id, track, title, location_audience, target_year, created_at, source, dao_proposal_url, ton_wallet FROM initiatives WHERE moderator_status != 'rejected'"
+    query = "SELECT id, track, title, location_audience, expected_result, target_year, created_at, source, dao_proposal_url, ton_wallet FROM initiatives WHERE moderator_status != 'rejected'"
     params = []
     if track:
         query += " AND track = ?"
@@ -431,6 +432,7 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
             "track_name": TRACKS.get(row["track"], row["track"]),
             "title": row["title"],
             "location_audience": row["location_audience"],
+            "expected_result": row["expected_result"],
             "target_year": row["target_year"],
             "created_at": row["created_at"],
             "source": row["source"] or "offline",
@@ -525,20 +527,22 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
                 conn.close()
                 raise HTTPException(status_code=429, detail="Лимит: максимум 3 инициативы в сутки с одного устройства")
 
-        # Check spam: max 5 per device (always)
-        count = conn.execute("SELECT COUNT(*) as cnt FROM initiatives WHERE device_hash=?", (device_hash,)).fetchone()["cnt"]
-        if count >= 5:
-            conn.close()
-            raise HTTPException(status_code=429, detail="Лимит: максимум 5 инициатив с одного устройства")
-
-        # Check spam: min 15s interval (always)
-        last = conn.execute("SELECT created_at FROM initiatives WHERE device_hash=? ORDER BY id DESC LIMIT 1", (device_hash,)).fetchone()
-        if last:
-            last_time = datetime.fromisoformat(last["created_at"].replace("Z", "+00:00"))
-            now = datetime.now(last_time.tzinfo)
-            if (now - last_time).total_seconds() < 15:
+        # Check spam: max 5 per device (only in ONLINE mode)
+        if APP_MODE == "ONLINE":
+            count = conn.execute("SELECT COUNT(*) as cnt FROM initiatives WHERE device_hash=?", (device_hash,)).fetchone()["cnt"]
+            if count >= 5:
                 conn.close()
-                raise HTTPException(status_code=429, detail="Подождите 15 секунд перед следующей отправкой")
+                raise HTTPException(status_code=429, detail="Лимит: максимум 5 инициатив с одного устройства")
+
+        # Check spam: min 15s interval (only in ONLINE mode)
+        if APP_MODE == "ONLINE":
+            last = conn.execute("SELECT created_at FROM initiatives WHERE device_hash=? ORDER BY id DESC LIMIT 1", (device_hash,)).fetchone()
+            if last:
+                last_time = datetime.fromisoformat(last["created_at"].replace("Z", "+00:00"))
+                now = datetime.now(last_time.tzinfo)
+                if (now - last_time).total_seconds() < 15:
+                    conn.close()
+                    raise HTTPException(status_code=429, detail="Подождите 15 секунд перед следующей отправкой")
 
         source = 'online' if APP_MODE == "ONLINE" and is_online_phase_active() else 'offline'
         external_uid = str(uuid.uuid4())
@@ -1167,4 +1171,5 @@ async def api_sync_status(x_pin: Optional[str] = Header(None)):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=80)
+    port = int(os.environ.get("SERVER_PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)

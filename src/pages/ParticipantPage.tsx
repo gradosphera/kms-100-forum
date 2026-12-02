@@ -199,7 +199,7 @@ function Step2({ state, setState, onBack, onNext }: { state: WizardState; setSta
   );
 }
 
-function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: WizardState; walletAddress: string; setWalletAddress: (addr: string) => void; onBack: () => void }) {
+function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { state: WizardState; walletAddress: string; setWalletAddress: (addr: string) => void; onBack: () => void; onSuccess: () => void }) {
   const [captcha, setCaptcha] = useState<{ question: string; answer: number; session_id: string } | null>(null);
   const [captchaAnswer, setCaptchaAnswer] = useState('');
   const [captchaError, setCaptchaError] = useState('');
@@ -233,6 +233,7 @@ function Step3({ state, walletAddress, setWalletAddress, onBack }: { state: Wiza
       if (captcha) { body.captcha_session = captcha.session_id; body.captcha_answer = parseInt(captchaAnswer); }
       await submitInitiative(body);
       toast.success('Спасибо! Ваша идея принята!');
+      onSuccess();
     } catch (e: any) {
       const msg = e.message || 'Ошибка отправки';
       if (msg.includes('капч') || msg.includes('Капч')) {
@@ -432,14 +433,14 @@ export default function ParticipantPage() {
           <Typography variant="h3" sx={{ color: '#1b5e20', fontWeight: 800 }}>#Успех</Typography>
         </Paper>
         <Box sx={{ display: 'flex', gap: 2 }}>
-          <Button variant="outlined" fullWidth size="large" onClick={() => window.location.hash = 'list'}>Все идеи</Button>
+          <Button variant="outlined" fullWidth size="large" onClick={() => setTabValue(1)}>Все идеи</Button>
           <Button variant="contained" fullWidth size="large" onClick={resetWizard} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Подать ещё</Button>
         </Box>
       </Box>
     );
   }
 
-  const { tabValue } = useTabContext();
+  const { tabValue, setTabValue } = useTabContext();
 
   return (
     <Box>
@@ -452,7 +453,7 @@ export default function ParticipantPage() {
           </Box>
           {wizardStep === 1 && <Step1 state={wizardState} setState={setWizardState} onNext={() => setWizardStep(2)} />}
           {wizardStep === 2 && <Step2 state={wizardState} setState={setWizardState} onBack={() => setWizardStep(1)} onNext={handleNext2} />}
-          {wizardStep === 3 && <Step3 state={wizardState} walletAddress={walletAddress} setWalletAddress={setWalletAddress} onBack={() => setWizardStep(2)} />}
+          {wizardStep === 3 && <Step3 state={wizardState} walletAddress={walletAddress} setWalletAddress={setWalletAddress} onBack={() => setWizardStep(2)} onSuccess={() => { setWizardStep('success'); setWizardState({ selectedTrack: null, title: '', location: '', audience: [], result: '', year: '' }); setWalletAddress(''); }} />}
         </Paper>
       )}
 
