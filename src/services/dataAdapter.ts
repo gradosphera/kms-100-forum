@@ -81,14 +81,6 @@ export function validateTonAddress(addr: string): { valid: boolean; error: strin
 
 // --- Supabase helper ---
 
-function getSupabaseHeaders(): Record<string, string> {
-  return {
-    apikey: SUPABASE_ANON_KEY,
-    'Content-Type': 'application/json',
-    Prefer: 'return=representation',
-  };
-}
-
 function buildSupabaseUrl(path: string, params?: Record<string, string>): string {
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
   return `${SUPABASE_URL}/rest/v1/${path}${qs}`;
@@ -307,7 +299,11 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
   if (isCloudMode && SUPABASE_URL) {
     const res = await fetch(buildSupabaseUrl('initiatives'), {
       method: 'POST',
-      headers: getSupabaseHeaders(),
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation',
+      },
       body: JSON.stringify(data),
     });
     if (!res.ok) {
