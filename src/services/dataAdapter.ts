@@ -84,7 +84,6 @@ export function validateTonAddress(addr: string): { valid: boolean; error: strin
 function getSupabaseHeaders(): Record<string, string> {
   return {
     apikey: SUPABASE_ANON_KEY,
-    Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
     'Content-Type': 'application/json',
     Prefer: 'return=representation',
   };
@@ -172,7 +171,6 @@ export async function fetchPublicInitiatives(
       const res = await fetch(buildSupabaseUrl('initiatives', params), {
         headers: {
           'apikey': SUPABASE_ANON_KEY,
-          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
         },
       });
       if (!res.ok) {
