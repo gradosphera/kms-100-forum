@@ -221,12 +221,18 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
     }
     setSubmitting(true);
     try {
+      // Map UI target_year values to Supabase RLS-compatible values
+      const yearMap: Record<string, string> = {
+        '2027–2028': '2027-2028',
+        '2029–2030': '2029-2030',
+        'К 100-летию в 2032 г.': '2032',
+      };
       const body: any = {
         track: state.selectedTrack!,
         title: state.title,
         location_audience: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : ''),
         expected_result: state.result,
-        target_year: state.year,
+        target_year: yearMap[state.year] || state.year,
         ton_wallet: walletAddress || null,
       };
       if (APP_STAGE !== 'FORUM_OFFLINE') body.stage = APP_STAGE.toLowerCase().replace(/_/g, '_');
