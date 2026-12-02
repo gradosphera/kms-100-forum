@@ -3,6 +3,7 @@ import {
   SUPABASE_ANON_KEY,
   API_URL,
   isCloudMode,
+  TRACKS,
 } from '@/config/env';
 
 // --- Types ---
@@ -121,11 +122,38 @@ async function localFetch(url: string, options?: RequestInit): Promise<Response>
 // --- Public API (no auth) ---
 
 export async function fetchStatus(): Promise<{ is_open: boolean }> {
+  // Cloud mode: check via Supabase (any query works if connected)
+  if (isCloudMode && SUPABASE_URL) {
+    try {
+      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1' }));
+      return { is_open: res.ok };
+    } catch {
+      return { is_open: true };
+    }
+  }
   const res = await localFetch('/api/status');
   return res.json();
 }
 
 export async function fetchStats(): Promise<Stats> {
+  // Cloud mode: fetch from Supabase and compute stats
+  if (isCloudMode && SUPABASE_URL) {
+    try {
+      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1000' }));
+      if (!res.ok) return { total: 0, by_track: {}, is_open: true };
+      const data: any[] = await res.json();
+      const by_track: Record<string, number> = {};
+      for (const t of Object.keys(TRACKS)) by_track[t] = 0;
+      data.forEach((row) => {
+        if (row.moderator_status !== 'rejected' && by_track[row.track] !== undefined) {
+          by_track[row.track]++;
+        }
+      });
+      return { total: data.filter(r => r.moderator_status !== 'rejected').length, by_track, is_open: true };
+    } catch {
+      return { total: 0, by_track: {}, is_open: true };
+    }
+  }
   const res = await localFetch('/api/stats');
   return res.json();
 }
@@ -140,17 +168,28 @@ export async function fetchPublicInitiatives(
   if (stage) params.stage = stage;
 
   if (isCloudMode && SUPABASE_URL) {
-    const res = await fetch(buildSupabaseUrl('initiatives', params), {
-      headers: { Prefer: 'return=representation' },
-    });
-    if (!res.ok) throw new Error('Supabase fetch failed');
-    const data: any[] = await res.json();
-    // Supabase doesn't store 'source' — derive from stage
-    return data.map((row) => {
-      const stage = row.stage || 'forum_offline';
-      const source = stage === 'forum_offline' ? 'offline' : 'online';
-      return formatInitiative({ ...row, source });
-    });
+    try {
+      const res = await fetch(buildSupabaseUrl('initiatives', params), {
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        },
+      });
+      if (!res.ok) {
+        console.warn('Supabase fetch failed:', res.status, res.statusText);
+        return [];
+      }
+      const data: any[] = await res.json();
+      // Supabase doesn't store 'source' — derive from stage
+      return data.map((row) => {
+        const stage = row.stage || 'forum_offline';
+        const source = stage === 'forum_offline' ? 'offline' : 'online';
+        return formatInitiative({ ...row, source });
+      });
+    } catch (err) {
+      console.warn('Supabase fetch error:', err);
+      return [];
+    }
   }
 
   const qs = new URLSearchParams(params).toString();
