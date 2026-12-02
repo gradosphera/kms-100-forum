@@ -124,7 +124,9 @@ export async function fetchStatus(): Promise<{ is_open: boolean }> {
   // Cloud mode: check via Supabase (any query works if connected)
   if (isCloudMode && SUPABASE_URL) {
     try {
-      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1' }));
+      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1' }), {
+        headers: { 'apikey': SUPABASE_ANON_KEY },
+      });
       return { is_open: res.ok };
     } catch {
       return { is_open: true };
