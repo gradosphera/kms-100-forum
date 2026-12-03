@@ -6,7 +6,7 @@ import {
   Chip,
 } from '@mui/material';
 import { QRCodeSVG } from 'qrcode.react';
-import { TRACKS, TRACK_COLORS } from '@/config/env';
+import { TRACKS, getTrackColor, getTrackLabel } from '@/config/env';
 import { fetchStats, fetchPublicInitiatives, Initiative } from '@/services/dataAdapter';
 
 interface StatsData {
@@ -29,7 +29,8 @@ function StatBar({ label, count, maxCount, color }: { label: string; count: numb
 }
 
 function FeedCard({ init }: { init: Initiative }) {
-  const color = TRACK_COLORS[init.track] || '#1a237e';
+  const color = getTrackColor(init.track);
+  const label = getTrackLabel(init.track);
   return (
     <Paper
       sx={{
@@ -44,12 +45,12 @@ function FeedCard({ init }: { init: Initiative }) {
     >
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
           <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#90caf9' }}>#{init.id}</Typography>
-          <Chip label={init.track} size="small" sx={{ bgcolor: color, color: 'white', fontSize: '0.7rem' }} />
+          <Chip label={label} size="small" sx={{ bgcolor: color, color: 'white', fontSize: '0.7rem' }} />
           <Chip label={init.source === 'online' ? 'Онлайн' : 'Офлайн'} size="small" sx={{ fontSize: '0.7rem', bgcolor: init.source === 'online' ? 'rgba(33,150,243,0.3)' : 'rgba(76,175,80,0.3)', color: init.source === 'online' ? '#90caf9' : '#a5d6a7' }} />
         </Box>
       <Typography variant="body1" sx={{ fontWeight: 700, color: 'white', lineHeight: 1.3 }}>{init.title}</Typography>
       <Typography variant="caption" sx={{ color: '#90a4ae', mt: 0.5, display: 'block' }}>
-        {'📍'} {init.location_audience} {'·'} {'📅'} {init.target_year}
+        {'📍'} {init.location_audience} {'·'} {'📅'} {init.target_year || ''}
       </Typography>
       {init.expected_result && (
         <Typography variant="body2" sx={{ color: '#b0bec5', mt: 1, fontStyle: 'italic' }}>
@@ -120,8 +121,8 @@ export default function BoardPage() {
         {stats && (
           <Paper sx={{ width: '100%', p: 2, bgcolor: 'rgba(255,255,255,0.05)', borderRadius: 2 }}>
             <Typography variant="h5" sx={{ fontWeight: 700, textAlign: 'center', mb: 1, color: '#ffca28' }}>Статистика</Typography>
-            {Object.entries(TRACKS).map(([key, name]) => (
-              <StatBar key={key} label={name} count={stats.by_track[key] || 0} maxCount={maxCount} color={TRACK_COLORS[key] || '#607D8B'} />
+            {TRACKS.map((track) => (
+              <StatBar key={track.id} label={track.label} count={stats.by_track[track.id] || 0} maxCount={maxCount} color={getTrackColor(track.id)} />
             ))}
             <Typography variant="h6" sx={{ textAlign: 'center', mt: 1, fontWeight: 800, color: '#ffca28', borderTop: '1px solid rgba(255,255,255,0.1)', pt: 1 }}>
               Итого: {stats.total} инициатив

@@ -105,6 +105,8 @@ export default function Layout({ stage, children }: LayoutProps) {
       const hash = window.location.hash;
       if (hash === '#list') {
         setTabValue(1);
+      } else if (hash === '#my') {
+        setTabValue(2);
       } else {
         setTabValue(0);
       }
@@ -113,7 +115,13 @@ export default function Layout({ stage, children }: LayoutProps) {
 
   const handleTabChange = (_event: React.SyntheticEvent, newValue: number) => {
     setTabValue(newValue);
-    window.location.hash = newValue === 0 ? '' : 'list';
+    if (newValue === 0) {
+      window.location.hash = '';
+    } else if (newValue === 1) {
+      window.location.hash = 'list';
+    } else {
+      window.location.hash = 'my';
+    }
   };
 
   return (
@@ -175,6 +183,7 @@ export default function Layout({ stage, children }: LayoutProps) {
                   </Box>
                 }
               />
+              <Tab label="Мои инициативы" />
             </Tabs>
           </Container>
         </Paper>
@@ -189,6 +198,9 @@ export default function Layout({ stage, children }: LayoutProps) {
                 {children}
               </TabPanel>
               <TabPanel value={tabValue} index={1}>
+                {children}
+              </TabPanel>
+              <TabPanel value={tabValue} index={2}>
                 {children}
               </TabPanel>
             </>

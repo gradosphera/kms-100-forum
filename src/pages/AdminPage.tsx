@@ -13,7 +13,7 @@ import {
   Typography,
   Chip,
 } from '@mui/material';
-import { FORUM_PIN, TRACKS, TRACK_COLORS, DAO_JETTON_MASTER, DAO_DECIMALS } from '@/config/env';
+import { FORUM_PIN, TRACKS, DAO_JETTON_MASTER, DAO_DECIMALS, getTrackLabel, getTrackColor } from '@/config/env';
 import {
   Initiative,
   adminInitiatives,
@@ -27,13 +27,6 @@ import {
   exportBlagoRewards,
 } from '@/services/dataAdapter';
 import toast from 'react-hot-toast';
-
-const TRACK_ICONS: Record<string, string> = {
-  routes: '\u{1F5FA}\uFE0F',
-  blagoustroystvo: '\u{1F333}',
-  events: '\u{1F389}',
-  infopolicy: '\u{1F4E2}',
-};
 
 // --- PIN Auth ---
 
@@ -123,8 +116,8 @@ function AdminTable({ initiatives, onUpdate }: { initiatives: Initiative[]; onUp
       <Box sx={{ p: 2, display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         <TextField size="small" placeholder="Поиск..." value={search} onChange={(e) => setSearch(e.target.value)} sx={{ flex: 1, minWidth: 200 }} />
         <Chip label="Все" onClick={() => setTrackFilter('all')} sx={{ bgcolor: trackFilter === 'all' ? '#1a237e' : '#f5f5f5', color: trackFilter === 'all' ? 'white' : '#333', fontSize: '0.75rem', cursor: 'pointer' }} />
-        {Object.entries(TRACKS).map(([key, label]) => (
-          <Chip key={key} label={TRACK_ICONS[key] + ' ' + label} onClick={() => setTrackFilter(key)} sx={{ bgcolor: trackFilter === key ? '#1a237e' : '#f5f5f5', color: trackFilter === key ? 'white' : '#333', fontSize: '0.75rem', cursor: 'pointer' }} />
+        {TRACKS.map((track) => (
+          <Chip key={track.id} label={`${track.icon} ${track.label}`} onClick={() => setTrackFilter(track.id)} sx={{ bgcolor: trackFilter === track.id ? '#1a237e' : '#f5f5f5', color: trackFilter === track.id ? 'white' : '#333', fontSize: '0.75rem', cursor: 'pointer' }} />
         ))}
       </Box>
       <TableContainer>
@@ -138,6 +131,7 @@ function AdminTable({ initiatives, onUpdate }: { initiatives: Initiative[]; onUp
               <TableCell>Статус</TableCell>
               <TableCell>TON-кошелёк</TableCell>
               <TableCell>БЛГ</TableCell>
+              <TableCell>Период</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -145,13 +139,18 @@ function AdminTable({ initiatives, onUpdate }: { initiatives: Initiative[]; onUp
               <TableRow key={init.id} sx={{ '&:hover': { bgcolor: '#f5f5f5' } }}>
                 <TableCell sx={{ fontWeight: 700, color: '#1a237e' }}>{init.id}</TableCell>
                 <TableCell>
-                  <Chip label={init.track} size="small" sx={{ bgcolor: TRACK_COLORS[init.track] || '#1a237e', color: 'white', fontSize: '0.7rem' }} />
+                  <Chip label={getTrackLabel(init.track)} size="small" sx={{ bgcolor: getTrackColor(init.track), color: 'white', fontSize: '0.7rem' }} />
                 </TableCell>
                 <TableCell>{init.title}</TableCell>
                 <TableCell>{init.location_audience}</TableCell>
                 <TableCell><StatusCell initiative={init} onUpdate={onUpdate} /></TableCell>
                 <TableCell>{init.wallet_masked || '\u2014'}</TableCell>
                 <TableCell>{init.reward_status || 'none'}</TableCell>
+                <TableCell>
+                  {init.target_quarter_start && init.target_quarter_end
+                    ? `${init.target_quarter_start}–${init.target_quarter_end}`
+                    : init.target_year || '\u2014'}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

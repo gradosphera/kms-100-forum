@@ -67,6 +67,28 @@ TRACKS = {
 }
 
 
+# Quarter helpers: Q1 2027 = 1, Q4 2032 = 24
+QUARTER_START_YEAR = 2027
+QUARTER_END_YEAR = 2032
+TOTAL_QUARTERS = 24  # 6 years * 4 quarters
+
+
+def quarter_to_label(q: int) -> str:
+    year = QUARTER_START_YEAR + (q - 1) // 4
+    quarter_num = ((q - 1) % 4) + 1
+    quarter_names = ['I', 'II', 'III', 'IV']
+    return f"{quarter_names[quarter_num - 1]} {year}"
+
+
+def quarters_to_legacy_year(start: int, end: int) -> str:
+    """Convert quarter range to legacy target_year string for backward compatibility."""
+    start_year = QUARTER_START_YEAR + (start - 1) // 4
+    end_year = QUARTER_START_YEAR + (end - 1) // 4
+    if start_year == end_year:
+        return str(start_year)
+    return f"{start_year}–{end_year}"
+
+
 # --- Database ---
 
 def get_db():
@@ -98,13 +120,15 @@ def init_db():
             title TEXT NOT NULL,
             location_audience TEXT NOT NULL,
             expected_result TEXT NOT NULL,
-            target_year TEXT NOT NULL,
+            target_quarter_start INTEGER,
+            target_quarter_end INTEGER,
             moderator_status TEXT DEFAULT 'pending',
             moderator_note TEXT DEFAULT '',
             source TEXT DEFAULT 'offline',
             ton_wallet TEXT,
             reward_status TEXT DEFAULT 'none',
             external_uid TEXT,
+            user_id TEXT,
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -166,6 +190,19 @@ def init_db():
     except sqlite3.OperationalError:
         pass  # column already exists
 
+    # Migration: add user_id column if missing
+    try:
+        conn.execute("ALTER TABLE initiatives ADD COLUMN user_id TEXT")
+    except sqlite3.OperationalError:
+        pass  # column already exists
+
+    # Migration: replace target_year with target_quarter_start/end if missing
+    try:
+        conn.execute("ALTER TABLE initiatives ADD COLUMN target_quarter_start INTEGER")
+        conn.execute("ALTER TABLE initiatives ADD COLUMN target_quarter_end INTEGER")
+    except sqlite3.OperationalError:
+        pass  # columns already exist
+
     conn.commit()
     conn.close()
 
@@ -180,7 +217,10 @@ class InitiativeCreate(BaseModel):
     title: str
     location_audience: str
     expected_result: str
-    target_year: str
+    target_year: Optional[str] = None  # legacy field, kept for backward compat
+    target_quarter_start: Optional[int] = None
+    target_quarter_end: Optional[int] = None
+    user_id: Optional[str] = None
     captcha_session: Optional[str] = None
     captcha_answer: Optional[int] = None
     stage: Optional[str] = None  # Supplied by client in PRE/POST_FORUM mode
@@ -342,13 +382,16 @@ async def api_status():
 # --- API: Initiatives (Public) ---
 
 @app.get("/api/initiatives/public")
-async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, stage: Optional[str] = None):
+async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, stage: Optional[str] = None, moderator_status: Optional[str] = None):
     # Supabase mode
     if USE_SUPABASE and supabase_client:
         data = supabase_client.fetch_all(stage=stage)
         # Filter by track client-side
         if track:
             data = [d for d in data if d.get("track") == track]
+        # Filter by moderator_status client-side
+        if moderator_status:
+            data = [d for d in data if d.get("moderator_status") == moderator_status]
         # Limit and format
         data = data[:limit]
         result = []
@@ -361,6 +404,9 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
                 "title": row["title"],
                 "location_audience": row["location_audience"],
                 "target_year": row["target_year"],
+                "target_quarter_start": row.get("target_quarter_start"),
+                "target_quarter_end": row.get("target_quarter_end"),
+                "moderator_status": row.get("moderator_status", "pending"),
                 "created_at": row["created_at"].isoformat() if isinstance(row.get("created_at"), datetime) else row.get("created_at"),
                 "source": "online",
                 "dao_proposal_url": row.get("dao_proposal_url"),
@@ -370,11 +416,14 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
         return result
 
     conn = get_db()
-    query = "SELECT id, track, title, location_audience, target_year, created_at, source, dao_proposal_url, ton_wallet FROM initiatives WHERE moderator_status != 'rejected'"
+    query = "SELECT id, track, title, location_audience, target_year, target_quarter_start, target_quarter_end, moderator_status, created_at, source, dao_proposal_url, ton_wallet FROM initiatives WHERE moderator_status != 'rejected'"
     params = []
     if track:
         query += " AND track = ?"
         params.append(track)
+    if moderator_status:
+        query += " AND moderator_status = ?"
+        params.append(moderator_status)
     if stage:
         # Map stage to source for SQLite compatibility
         if stage == "forum_offline":
@@ -397,6 +446,9 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
             "title": row["title"],
             "location_audience": row["location_audience"],
             "target_year": row["target_year"],
+            "target_quarter_start": row["target_quarter_start"],
+            "target_quarter_end": row["target_quarter_end"],
+            "moderator_status": row["moderator_status"],
             "created_at": row["created_at"],
             "source": row["source"] or "offline",
             "dao_proposal_url": row["dao_proposal_url"],
@@ -404,6 +456,27 @@ async def api_initiatives_public(track: Optional[str] = None, limit: int = 100, 
             "wallet_masked": mask_ton_address(wallet),
         })
     return result
+
+
+# --- API: User Initiatives ---
+
+@app.get("/api/initiatives/user")
+async def api_user_initiatives(user_id: str, x_pin: Optional[str] = Header(None)):
+    """Return all initiatives for a given user_id (admin-only)."""
+    check_pin(x_pin)
+
+    if USE_SUPABASE and supabase_client:
+        all_data = supabase_client.fetch_all()
+        result = [d for d in all_data if d.get("user_id") == user_id]
+        return result
+
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT * FROM initiatives WHERE user_id = ? ORDER BY created_at DESC",
+        (user_id,)
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
 
 
 # --- API: Stats ---
@@ -508,10 +581,15 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
         source = 'online' if APP_MODE == "ONLINE" and is_online_phase_active() else 'offline'
         external_uid = str(uuid.uuid4())
 
+        # Determine target_year from quarters if quarters provided
+        target_year_value = data.target_year
+        if not target_year_value and data.target_quarter_start and data.target_quarter_end:
+            target_year_value = _quarters_to_legacy_year(data.target_quarter_start, data.target_quarter_end)
+
         # Insert
         conn.execute(
-            "INSERT INTO initiatives (device_hash, track, title, location_audience, expected_result, target_year, source, external_uid, ton_wallet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (device_hash, data.track, data.title, data.location_audience, data.expected_result, data.target_year, source, external_uid, ton_wallet)
+            "INSERT INTO initiatives (device_hash, track, title, location_audience, expected_result, target_year, target_quarter_start, target_quarter_end, source, external_uid, ton_wallet, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (device_hash, data.track, data.title, data.location_audience, data.expected_result, target_year_value, data.target_quarter_start, data.target_quarter_end, source, external_uid, ton_wallet, data.user_id)
         )
         new_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
         conn.commit()
@@ -533,8 +611,11 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
                     "location_audience": data.location_audience,
                     "expected_result": data.expected_result,
                     "target_year": data.target_year,
+                    "target_quarter_start": data.target_quarter_start,
+                    "target_quarter_end": data.target_quarter_end,
                     "device_hash": device_hash,
                     "ton_wallet": ton_wallet,
+                    "user_id": data.user_id,
                 },
             )
             if resp.status_code not in (201, 200):
@@ -594,6 +675,8 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
                 "location_audience": row["location_audience"],
                 "expected_result": row.get("expected_result"),
                 "target_year": row["target_year"],
+                "target_quarter_start": row.get("target_quarter_start"),
+                "target_quarter_end": row.get("target_quarter_end"),
                 "moderator_status": row.get("moderator_status", "pending"),
                 "moderator_note": row.get("moderator_note"),
                 "source": "online",
@@ -602,11 +685,12 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
                 "dao_proposal_url": row.get("dao_proposal_url"),
                 "ton_wallet": row.get("ton_wallet"),
                 "reward_status": row.get("reward_status", "none"),
+                "user_id": row.get("user_id"),
             })
         return result
 
     conn = get_db()
-    query = "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at FROM initiatives"
+    query = "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, target_quarter_start, target_quarter_end, moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, user_id, created_at FROM initiatives"
     params = []
     if track:
         query += " WHERE track = ?"
@@ -639,6 +723,8 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
             "location_audience": row["location_audience"],
             "expected_result": row["expected_result"],
             "target_year": row["target_year"],
+            "target_quarter_start": row["target_quarter_start"],
+            "target_quarter_end": row["target_quarter_end"],
             "moderator_status": row["moderator_status"],
             "moderator_note": row["moderator_note"],
             "source": row["source"] or "offline",
@@ -647,6 +733,7 @@ async def api_admin_initiatives(x_pin: Optional[str] = Header(None), track: Opti
             "dao_proposal_url": row["dao_proposal_url"],
             "ton_wallet": row["ton_wallet"],
             "reward_status": row["reward_status"] or "none",
+            "user_id": row["user_id"],
         })
     return result
 
@@ -883,8 +970,8 @@ async def api_export_sync(x_pin: Optional[str] = Header(None)):
 
     conn = get_db()
     rows = conn.execute(
-        "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, "
-        "moderator_status, moderator_note, source, external_uid, ton_wallet, reward_status, created_at "
+        "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, target_quarter_start, target_quarter_end, "
+        "moderator_status, moderator_note, source, external_uid, ton_wallet, reward_status, user_id, created_at "
         "FROM initiatives WHERE moderator_status != 'rejected' ORDER BY id"
     ).fetchall()
     conn.close()
@@ -950,9 +1037,9 @@ async def api_import_sync(x_pin: Optional[str] = Header(None), file: UploadFile 
             try:
                 conn.execute(
                     """INSERT INTO initiatives
-                       (device_hash, track, title, location_audience, expected_result, target_year,
-                        moderator_status, moderator_note, source, external_uid, ton_wallet, reward_status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (device_hash, track, title, location_audience, expected_result, target_year, target_quarter_start, target_quarter_end,
+                        moderator_status, moderator_note, source, external_uid, ton_wallet, reward_status, created_at, user_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         init.get("device_hash", ""),
                         init.get("track", ""),
@@ -960,6 +1047,8 @@ async def api_import_sync(x_pin: Optional[str] = Header(None), file: UploadFile 
                         init.get("location_audience", ""),
                         init.get("expected_result", ""),
                         init.get("target_year", ""),
+                        init.get("target_quarter_start"),
+                        init.get("target_quarter_end"),
                         init.get("moderator_status", "pending"),
                         init.get("moderator_note", ""),
                         init.get("source", "online"),
@@ -967,6 +1056,7 @@ async def api_import_sync(x_pin: Optional[str] = Header(None), file: UploadFile 
                         init.get("ton_wallet"),
                         init.get("reward_status", "none"),
                         init.get("created_at", datetime.now().isoformat()),
+                        init.get("user_id"),
                     )
                 )
                 imported += 1
@@ -1018,9 +1108,9 @@ async def api_sync_from_supabase(x_pin: Optional[str] = Header(None)):
 
                 conn.execute(
                     """INSERT INTO initiatives
-                       (device_hash, track, title, location_audience, expected_result, target_year,
-                        moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       (device_hash, track, title, location_audience, expected_result, target_year, target_quarter_start, target_quarter_end,
+                        moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at, user_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (
                         init.get("device_hash", ""),
                         init.get("track", ""),
@@ -1028,6 +1118,8 @@ async def api_sync_from_supabase(x_pin: Optional[str] = Header(None)):
                         init.get("location_audience", ""),
                         init.get("expected_result"),
                         init.get("target_year", ""),
+                        init.get("target_quarter_start"),
+                        init.get("target_quarter_end"),
                         init.get("moderator_status", "pending"),
                         init.get("moderator_note"),
                         "online",
@@ -1036,6 +1128,7 @@ async def api_sync_from_supabase(x_pin: Optional[str] = Header(None)):
                         init.get("ton_wallet"),
                         init.get("reward_status", "none"),
                         created_at or datetime.now(KAMCHATKA_TZ).isoformat() if KAMCHATKA_TZ else datetime.now().isoformat(),
+                        init.get("user_id"),
                     )
                 )
                 imported += 1
@@ -1057,8 +1150,8 @@ async def api_sync_to_supabase(x_pin: Optional[str] = Header(None)):
 
     conn = get_db()
     rows = conn.execute(
-        "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, "
-        "moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, created_at "
+        "SELECT id, device_hash, track, title, location_audience, expected_result, target_year, target_quarter_start, target_quarter_end, "
+        "moderator_status, moderator_note, source, external_uid, dao_proposal_url, ton_wallet, reward_status, user_id, created_at "
         "FROM initiatives ORDER BY id"
     ).fetchall()
     conn.close()
@@ -1073,6 +1166,8 @@ async def api_sync_to_supabase(x_pin: Optional[str] = Header(None)):
             "location_audience": row["location_audience"],
             "expected_result": row["expected_result"],
             "target_year": row["target_year"],
+            "target_quarter_start": row["target_quarter_start"],
+            "target_quarter_end": row["target_quarter_end"],
             "moderator_status": row["moderator_status"],
             "moderator_note": row["moderator_note"],
             "source": row["source"] or "offline",
@@ -1080,6 +1175,7 @@ async def api_sync_to_supabase(x_pin: Optional[str] = Header(None)):
             "dao_proposal_url": row["dao_proposal_url"],
             "ton_wallet": row["ton_wallet"],
             "reward_status": row["reward_status"] or "none",
+            "user_id": row["user_id"],
             "created_at": row["created_at"],
         })
 

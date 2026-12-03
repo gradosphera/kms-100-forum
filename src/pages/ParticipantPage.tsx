@@ -6,7 +6,6 @@ import {
   TextField,
   Typography,
   Button,
-  Grid,
   Chip,
   Collapse,
   Paper,
@@ -17,19 +16,19 @@ import {
   ExpandMore,
   ExpandLess,
   LocationOn,
-  CalendarToday,
 } from '@mui/icons-material';
 import toast from 'react-hot-toast';
 import {
   TRACKS,
-  TRACK_ICONS,
-  TRACK_COLORS,
   TAGS,
   LOCATIONS,
-  YEARS,
   AUDIENCE_OPTIONS,
   AUDIENCE_ICONS,
   APP_STAGE,
+  quarterToRange,
+  getTrackIcon,
+  getTrackLabel,
+  getTrackColor,
 } from '@/config/env';
 import {
   Initiative,
@@ -40,6 +39,10 @@ import {
 } from '@/services/dataAdapter';
 import TonConnectBlock from '@/components/TonConnectBlock';
 import { useTabContext } from '@/components/Layout';
+import TrackSelector from '@/components/TrackSelector';
+import QuarterRangeSlider from '@/components/QuarterRangeSlider';
+import StatusBadge from '@/components/StatusBadge';
+import MyInitiativesList from '@/components/MyInitiativesList';
 
 type WizardStep = 1 | 2 | 3 | 'success';
 
@@ -49,7 +52,8 @@ interface WizardState {
   location: string;
   audience: string[];
   result: string;
-  year: string;
+  quarterStart: number;
+  quarterEnd: number;
 }
 
 function DuplicateHint({ matches }: { matches: Initiative[] }) {
@@ -63,11 +67,16 @@ function DuplicateHint({ matches }: { matches: Initiative[] }) {
       </Box>
       <Collapse in={expanded}>
         <Box sx={{ px: 2, pb: 1.5 }}>
-          {matches.slice(0, 3).map((m) => (
-            <Box key={m.id} sx={{ py: 0.5, borderBottom: '1px solid #ffe0b2', fontSize: '0.8rem', color: '#bf360c' }}>
-              {'•'} #{m.id} «{m.title}» — {m.target_year}
-            </Box>
-          ))}
+          {matches.slice(0, 3).map((m) => {
+            const period = m.target_quarter_start && m.target_quarter_end
+              ? quarterToRange(m.target_quarter_start, m.target_quarter_end)
+              : m.target_year || '';
+            return (
+              <Box key={m.id} sx={{ py: 0.5, borderBottom: '1px solid #ffe0b2', fontSize: '0.8rem', color: '#bf360c' }}>
+                {'•'} #{m.id} «{m.title}» — {period}
+              </Box>
+            );
+          })}
         </Box>
       </Collapse>
     </Paper>
@@ -99,20 +108,6 @@ function LocationRadioGroup({ value, onChange }: { value: string; onChange: (val
   );
 }
 
-function YearRadioGroup({ value, onChange }: { value: string; onChange: (val: string) => void }) {
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {YEARS.map((yr) => (
-        <Box key={yr} onClick={() => onChange(yr)} sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1.5, border: '2px solid', borderColor: value === yr ? 'primary.main' : '#e0e0e0', borderRadius: 2, cursor: 'pointer', transition: 'all 0.2s', bgcolor: value === yr ? '#e8eaf6' : 'transparent', '&:hover': { borderColor: 'primary.main' } }}>
-          <input type="radio" name="year" value={yr} checked={value === yr} onChange={() => onChange(yr)} style={{ accentColor: '#1a237e' }} />
-          <CalendarToday sx={{ fontSize: 18, color: value === yr ? 'primary.main' : '#999' }} />
-          <Typography variant="body2">{yr}</Typography>
-        </Box>
-      ))}
-    </Box>
-  );
-}
-
 function AudienceCheckboxes({ value, onChange }: { value: string[]; onChange: (vals: string[]) => void }) {
   const toggle = (val: string) => {
     const next = value.includes(val) ? value.filter((v) => v !== val) : [...value, val];
@@ -133,20 +128,13 @@ function AudienceCheckboxes({ value, onChange }: { value: string[]; onChange: (v
 function Step1({ state, setState, onNext }: { state: WizardState; setState: React.Dispatch<React.SetStateAction<WizardState>>; onNext: () => void }) {
   return (
     <>
-      <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Выберите площадку</Typography>
-      <Grid container spacing={2}>
-        {Object.entries(TRACKS).map(([key, label]) => {
-          const selected = state.selectedTrack === key;
-          return (
-            <Grid item xs={6} key={key}>
-              <Box onClick={() => setState((s) => ({ ...s, selectedTrack: key }))} sx={{ p: 2, border: '2px solid', borderColor: selected ? 'primary.main' : '#e0e0e0', borderRadius: 2, cursor: 'pointer', textAlign: 'center', transition: 'all 0.2s', bgcolor: selected ? '#e8eaf6' : '#fafafa', '&:hover': { borderColor: 'primary.main', bgcolor: '#e8eaf6' } }}>
-                <Typography variant="h3" sx={{ mb: 1 }}>{TRACK_ICONS[key]}</Typography>
-                <Typography variant="body2" sx={{ fontWeight: 600, color: '#333', fontSize: '0.85rem' }}>{label}</Typography>
-              </Box>
-            </Grid>
-          );
-        })}
-      </Grid>
+      <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Выберите направление</Typography>
+      <TrackSelector
+        value={state.selectedTrack || undefined}
+        onChange={(trackId) => setState((s) => ({ ...s, selectedTrack: trackId }))}
+        error={!state.selectedTrack}
+        helperText={!state.selectedTrack ? 'Выберите направление для инициативы' : ''}
+      />
       <Box sx={{ display: 'flex', gap: 2, mt: 3 }}>
         <Button variant="contained" fullWidth size="large" disabled={!state.selectedTrack} onClick={onNext} endIcon={<ChevronRight />} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Далее</Button>
       </Box>
@@ -189,11 +177,15 @@ function Step2({ state, setState, onBack, onNext }: { state: WizardState; setSta
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 3, mb: 1, color: '#333' }}>Целевая аудитория</Typography>
       <AudienceCheckboxes value={state.audience} onChange={(vals) => setState((s) => ({ ...s, audience: vals }))} />
       <TextField fullWidth multiline rows={3} label="Ожидаемый результат" value={state.result} onChange={(e) => setState((s) => ({ ...s, result: e.target.value }))} placeholder="Что изменится благодаря вашей инициативе?" sx={{ mt: 3, mb: 2 }} />
-      <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 1, mb: 1, color: '#333' }}>Срок реализации</Typography>
-      <YearRadioGroup value={state.year} onChange={(val) => setState((s) => ({ ...s, year: val }))} />
+      <QuarterRangeSlider
+        value={{ start: state.quarterStart, end: state.quarterEnd }}
+        onChange={(q) => setState((s) => ({ ...s, quarterStart: q.start, quarterEnd: q.end }))}
+        error={!state.quarterStart || !state.quarterEnd}
+        helperText={!state.quarterStart ? 'Укажите период реализации' : ''}
+      />
       <Box sx={{ display: 'flex', gap: 2, mt: 3 }}>
         <Button variant="outlined" fullWidth size="large" startIcon={<ChevronLeft />} onClick={onBack}>Назад</Button>
-        <Button variant="contained" fullWidth size="large" disabled={!state.title || !state.location || !state.year} endIcon={<ChevronRight />} onClick={onNext} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Далее</Button>
+        <Button variant="contained" fullWidth size="large" disabled={!state.title || !state.location || !state.quarterStart || !state.quarterEnd} endIcon={<ChevronRight />} onClick={onNext} sx={{ bgcolor: '#1a237e', '&:hover': { bgcolor: '#283593' } }}>Далее</Button>
       </Box>
     </>
   );
@@ -221,26 +213,23 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
     }
     setSubmitting(true);
     try {
-      // Map UI target_year values to Supabase RLS-compatible values
-      const yearMap: Record<string, string> = {
-        '2027–2028': '2027-2028',
-        '2029–2030': '2029-2030',
-        'К 100-летию в 2032 г.': '2032',
-      };
-      // Generate device hash for spam prevention
-      const deviceHash = await navigator.clipboard.writeText('')
-        .then(() => crypto.randomUUID())
-        .catch(() => crypto.randomUUID());
+      // Get or generate user_id
+      let userId = localStorage.getItem('kms100_user_id');
+      if (!userId) {
+        userId = crypto.randomUUID();
+        localStorage.setItem('kms100_user_id', userId);
+      }
       const body: any = {
         track: state.selectedTrack!,
         title: state.title,
         location_audience: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : ''),
         expected_result: state.result,
-        target_year: yearMap[state.year] || state.year,
+        target_quarter_start: state.quarterStart,
+        target_quarter_end: state.quarterEnd,
+        user_id: userId,
         ton_wallet: walletAddress || null,
-        device_hash: deviceHash,
+        stage: APP_STAGE !== 'FORUM_OFFLINE' ? APP_STAGE.toLowerCase().replace(/_/g, '_') : undefined,
       };
-      if (APP_STAGE !== 'FORUM_OFFLINE') body.stage = APP_STAGE.toLowerCase().replace(/_/g, '_');
       if (captcha) { body.captcha_session = captcha.session_id; body.captcha_answer = parseInt(captchaAnswer); }
       await submitInitiative(body);
       toast.success('Спасибо! Ваша идея принята!');
@@ -259,11 +248,11 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
   };
 
   const previewLines = [
-    { label: 'Площадка', value: TRACK_ICONS[state.selectedTrack!] + ' ' + TRACKS[state.selectedTrack!] },
+    { label: 'Площадка', value: getTrackIcon(state.selectedTrack!) + ' ' + getTrackLabel(state.selectedTrack!) },
     { label: 'Суть инициативы', value: state.title },
     { label: 'Где и для кого', value: state.location + (state.audience.length ? ' · ' + state.audience.join(', ') : '') },
     { label: 'Ожидаемый результат', value: state.result || '—' },
-    { label: 'Срок реализации', value: state.year },
+    { label: 'Срок реализации', value: quarterToRange(state.quarterStart, state.quarterEnd) },
   ];
 
   return (
@@ -321,17 +310,23 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
   const [initiatives, setInitiatives] = useState<Initiative[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const data = await fetchPublicInitiatives(trackFilter !== 'all' ? trackFilter : undefined, 100);
+        const data = await fetchPublicInitiatives(
+          trackFilter !== 'all' ? trackFilter : undefined,
+          100,
+          undefined,
+          showAll ? undefined : 'approved'
+        );
         setInitiatives(data);
       } catch { /* ignore */ }
       setLoading(false);
     };
     load();
-  }, [trackFilter]);
+  }, [trackFilter, showAll]);
 
   const filtered = initiatives.filter((i) => {
     if (search && !i.title.toLowerCase().includes(search.toLowerCase())) return false;
@@ -346,6 +341,24 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
 
   return (
     <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+        <Typography variant="body2" sx={{ color: '#666' }}>
+          Показано: {showAll ? 'все статусы' : 'только одобренные'}
+        </Typography>
+        <Chip
+          label={showAll ? 'Одобренные' : 'Все'}
+          onClick={() => setShowAll(!showAll)}
+          size="small"
+          sx={{
+            bgcolor: showAll ? '#f5f5f5' : '#e8f5e9',
+            color: showAll ? '#333' : '#2e7d32',
+            border: showAll ? '1px solid #e0e0e0' : '1px solid #a5d6a7',
+            fontSize: '0.7rem',
+            height: 24,
+            cursor: 'pointer',
+          }}
+        />
+      </Box>
       <TextField
         fullWidth
         placeholder="Поиск..."
@@ -355,39 +368,56 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
       />
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
         <Chip label="Все" onClick={() => setTrackFilter('all')} sx={{ bgcolor: trackFilter === 'all' ? '#1a237e' : '#f5f5f5', color: trackFilter === 'all' ? 'white' : '#333', fontSize: '0.8rem' }} />
-        {Object.entries(TRACKS).map(([key, label]) => (
+        {TRACKS.map((track) => (
           <Chip
-            key={key}
-            label={TRACK_ICONS[key] + ' ' + label}
-            onClick={() => setTrackFilter(key)}
+            key={track.id}
+            label={`${track.icon} ${track.label}`}
+            onClick={() => setTrackFilter(track.id)}
             sx={{
-              bgcolor: trackFilter === key ? '#1a237e' : '#f5f5f5',
-              color: trackFilter === key ? 'white' : '#333',
+              bgcolor: trackFilter === track.id ? '#1a237e' : '#f5f5f5',
+              color: trackFilter === track.id ? 'white' : '#333',
               fontSize: '0.8rem',
             }}
           />
         ))}
       </Box>
-      {filtered.map((init) => (
-        <Paper key={init.id} sx={{ p: 2, mb: 1, borderRadius: 2, borderLeft: '4px solid', borderColor: TRACK_COLORS[init.track] || '#1a237e' }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1a237e' }}>
-              #{init.id}
-              <Chip label={init.source === 'online' ? 'Онлайн' : 'Офлайн'} size="small" sx={{ ml: 1, fontSize: '0.7rem', height: 20 }} />
-            </Typography>
-            <Chip label={init.track} size="small" sx={{ bgcolor: TRACK_COLORS[init.track] || '#1a237e', color: 'white', fontSize: '0.7rem' }} />
-          </Box>
-          <Typography variant="body2" sx={{ fontWeight: 600, color: '#333', mb: 0.5 }}>{init.title}</Typography>
-          <Typography variant="caption" sx={{ color: '#666' }}>{init.location_audience} · {init.target_year} · {new Date(init.created_at).toLocaleDateString('ru-RU')}</Typography>
-          {init.dao_proposal_url && (
-            <Box sx={{ mt: 1 }}>
-              <a href={init.dao_proposal_url} target="_blank" rel="noopener" style={{ color: '#1a237e', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}>
-                Голосование ДАО →
-              </a>
+      {filtered.map((init) => {
+        const period = init.target_quarter_start && init.target_quarter_end
+          ? quarterToRange(init.target_quarter_start, init.target_quarter_end)
+          : init.target_year || '';
+        return (
+          <Paper key={init.id} sx={{ p: 2, mb: 1, borderRadius: 2, borderLeft: '4px solid', borderColor: getTrackColor(init.track) || '#1a237e' }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1a237e' }}>
+                #{init.id}
+                <Chip label={init.source === 'online' ? 'Онлайн' : 'Офлайн'} size="small" sx={{ ml: 1, fontSize: '0.7rem', height: 20 }} />
+                {init.moderator_status === 'approved' && <StatusBadge status="approved" size="small" />}
+              </Typography>
+              <Chip
+                icon={<span style={{ fontSize: '0.8rem' }}>{getTrackIcon(init.track)}</span>}
+                label={getTrackLabel(init.track)}
+                size="small"
+                sx={{ fontSize: '0.7rem', height: 22 }}
+              />
             </Box>
-          )}
-        </Paper>
-      ))}
+            <Typography variant="body2" sx={{ fontWeight: 600, color: '#333', mb: 0.5 }}>{init.title}</Typography>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <Typography variant="caption" sx={{ color: '#666' }}>{init.location_audience}</Typography>
+              {period && (
+                <Chip label={period} size="small" sx={{ fontSize: '0.65rem', height: 18, bgcolor: '#e8eaf6', color: '#1a237e' }} />
+              )}
+              <Typography variant="caption" sx={{ color: '#999' }}>· {new Date(init.created_at).toLocaleDateString('ru-RU')}</Typography>
+            </Box>
+            {init.dao_proposal_url && (
+              <Box sx={{ mt: 1 }}>
+                <a href={init.dao_proposal_url} target="_blank" rel="noopener" style={{ color: '#1a237e', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}>
+                  Голосование ДАО →
+                </a>
+              </Box>
+            )}
+          </Paper>
+        );
+      })}
     </Box>
   );
 }
@@ -401,7 +431,8 @@ export default function ParticipantPage() {
     location: '',
     audience: [],
     result: '',
-    year: '',
+    quarterStart: 1,
+    quarterEnd: 4,
   });
   const [walletAddress, setWalletAddress] = useState('');
   const [isClosed, setIsClosed] = useState(false);
@@ -416,7 +447,7 @@ export default function ParticipantPage() {
   }, []);
 
   const handleNext2 = () => {
-    if (!wizardState.title || !wizardState.location || !wizardState.year) {
+    if (!wizardState.title || !wizardState.location || !wizardState.quarterStart || !wizardState.quarterEnd) {
       toast.error('Заполните все обязательные поля');
       return;
     }
@@ -425,7 +456,7 @@ export default function ParticipantPage() {
 
   const resetWizard = () => {
     setWizardStep(1);
-    setWizardState({ selectedTrack: null, title: '', location: '', audience: [], result: '', year: '' });
+    setWizardState({ selectedTrack: null, title: '', location: '', audience: [], result: '', quarterStart: 1, quarterEnd: 4 });
     setWalletAddress('');
   };
 
@@ -464,11 +495,12 @@ export default function ParticipantPage() {
           </Box>
           {wizardStep === 1 && <Step1 state={wizardState} setState={setWizardState} onNext={() => setWizardStep(2)} />}
           {wizardStep === 2 && <Step2 state={wizardState} setState={setWizardState} onBack={() => setWizardStep(1)} onNext={handleNext2} />}
-          {wizardStep === 3 && <Step3 state={wizardState} walletAddress={walletAddress} setWalletAddress={setWalletAddress} onBack={() => setWizardStep(2)} onSuccess={() => { setWizardStep('success'); setWizardState({ selectedTrack: null, title: '', location: '', audience: [], result: '', year: '' }); setWalletAddress(''); }} />}
+          {wizardStep === 3 && <Step3 state={wizardState} walletAddress={walletAddress} setWalletAddress={setWalletAddress} onBack={() => setWizardStep(2)} onSuccess={() => { setWizardStep('success'); setWizardState({ selectedTrack: null, title: '', location: '', audience: [], result: '', quarterStart: 1, quarterEnd: 4 }); setWalletAddress(''); }} />}
         </Paper>
       )}
 
       {tabValue === 1 && <InitiativesList trackFilter={trackFilter} setTrackFilter={setTrackFilter} />}
+      {tabValue === 2 && <MyInitiativesList />}
     </Box>
   );
 }

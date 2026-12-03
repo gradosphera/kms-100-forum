@@ -10,13 +10,15 @@ CREATE TABLE IF NOT EXISTS initiatives (
     title TEXT NOT NULL,
     location_audience TEXT NOT NULL,
     expected_result TEXT,
-    target_year TEXT NOT NULL,
+    target_quarter_start INTEGER,
+    target_quarter_end INTEGER,
     moderator_status TEXT NOT NULL DEFAULT 'pending',
     moderator_note TEXT,
     dao_proposal_url TEXT,
     ton_wallet TEXT,
     reward_status TEXT DEFAULT 'none' NOT NULL,
     device_hash TEXT,
+    user_id TEXT,
     created_at TIMESTAMPTZ DEFAULT now()
 );
 
@@ -26,6 +28,7 @@ CREATE INDEX IF NOT EXISTS idx_initiatives_track ON initiatives(track);
 CREATE INDEX IF NOT EXISTS idx_initiatives_status ON initiatives(moderator_status);
 CREATE INDEX IF NOT EXISTS idx_initiatives_external_uid ON initiatives(external_uid);
 CREATE INDEX IF NOT EXISTS idx_initiatives_created_at ON initiatives(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_initiatives_user_id ON initiatives(user_id);
 
 -- Row Level Security
 ALTER TABLE initiatives ENABLE ROW LEVEL SECURITY;
@@ -46,10 +49,15 @@ CREATE POLICY "anon_insert" ON initiatives
         char_length(dao_proposal_url) <= 500 AND
         char_length(ton_wallet) <= 64 AND
         (device_hash IS NULL OR char_length(device_hash) <= 64) AND
+        (user_id IS NULL OR char_length(user_id) <= 64) AND
         track IN ('routes', 'blagoustroystvo', 'events', 'infopolicy') AND
-        target_year IN ('2027-2028', '2029-2030', '2032', '2027–2028', '2029–2030', 'К 100-летию в 2032 г.') AND
         stage IN ('pre_forum', 'forum_offline', 'post_forum')
     );
+
+-- Users can read their own initiatives (including rejected)
+CREATE POLICY "users_read_own_initiatives" ON initiatives
+    FOR SELECT
+    USING (user_id IS NOT NULL);
 
 -- Authenticated / service_role can update
 CREATE POLICY "authenticated_update" ON initiatives

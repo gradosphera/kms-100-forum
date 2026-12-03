@@ -15,7 +15,9 @@ export interface Initiative {
   title: string;
   location_audience: string;
   expected_result?: string;
-  target_year: string;
+  target_year?: string;
+  target_quarter_start?: number;
+  target_quarter_end?: number;
   moderator_status: string;
   moderator_note?: string;
   source: 'online' | 'offline';
@@ -26,6 +28,7 @@ export interface Initiative {
   created_at: string;
   wallet_masked?: string;
   has_wallet?: boolean;
+  user_id?: string;
 }
 
 export interface Stats {
@@ -45,7 +48,10 @@ export interface InitiativeCreate {
   title: string;
   location_audience: string;
   expected_result: string;
-  target_year: string;
+  target_year?: string;
+  target_quarter_start?: number;
+  target_quarter_end?: number;
+  user_id?: string;
   captcha_session?: string;
   captcha_answer?: number;
   stage?: string;
@@ -155,11 +161,13 @@ export async function fetchStats(): Promise<Stats> {
 export async function fetchPublicInitiatives(
   track?: string,
   limit: number = 100,
-  stage?: string
+  stage?: string,
+  moderator_status?: string
 ): Promise<Initiative[]> {
   const params: Record<string, string> = { limit: String(limit) };
   if (track) params.track = track;
   if (stage) params.stage = stage;
+  if (moderator_status) params.moderator_status = moderator_status;
 
   if (isCloudMode && SUPABASE_URL) {
     try {
@@ -414,6 +422,28 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
 
 // --- Format ---
 
+export async function fetchUserInitiatives(userId: string): Promise<Initiative[]> {
+  if (isCloudMode && SUPABASE_URL) {
+    try {
+      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1000' }), {
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+        },
+      });
+      if (!res.ok) return [];
+      const data: any[] = await res.json();
+      return data
+        .filter((row) => row.user_id === userId)
+        .map((row) => formatInitiative({ ...row, source: 'online' }));
+    } catch {
+      return [];
+    }
+  }
+  const res = await localFetch(`/api/initiatives/user?user_id=${encodeURIComponent(userId)}`);
+  const data: any[] = await res.json();
+  return data.map(formatInitiative);
+}
+
 function formatInitiative(row: any): Initiative {
   const wallet = row.ton_wallet || null;
   return {
@@ -423,6 +453,8 @@ function formatInitiative(row: any): Initiative {
     location_audience: row.location_audience,
     expected_result: row.expected_result,
     target_year: row.target_year,
+    target_quarter_start: row.target_quarter_start,
+    target_quarter_end: row.target_quarter_end,
     moderator_status: row.moderator_status || 'pending',
     moderator_note: row.moderator_note,
     source: (row.source === 'online' ? 'online' : 'offline') as 'online' | 'offline',
@@ -433,5 +465,6 @@ function formatInitiative(row: any): Initiative {
     created_at: row.created_at,
     wallet_masked: maskTonAddress(wallet) || undefined,
     has_wallet: !!wallet,
+    user_id: row.user_id,
   };
 }

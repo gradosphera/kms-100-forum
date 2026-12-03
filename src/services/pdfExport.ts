@@ -1,5 +1,5 @@
 import { Initiative } from './dataAdapter';
-import { TRACKS, TRACK_ICONS } from '@/config/env';
+import { getTrackLabel, getTrackIcon } from '@/config/env';
 
 // --- PDF Export using browser print ---
 
@@ -16,8 +16,8 @@ export function generatePdfFromInitiatives(
   initiatives: Initiative[]
 ): void {
   // Create a printable HTML document
-  const trackName = TRACKS[track] || track;
-  const trackIcon = TRACK_ICONS[track] || '';
+  const trackName = getTrackLabel(track);
+  const trackIcon = getTrackIcon(track);
 
   const html = `
 <!DOCTYPE html>
@@ -58,7 +58,7 @@ export function generatePdfFromInitiatives(
         <td>${i.id}</td>
         <td>${escapeHtml(i.title)}</td>
         <td>${escapeHtml(i.location_audience)}</td>
-        <td>${escapeHtml(i.target_year)}</td>
+        <td>${escapeHtml(i.target_year || '')}</td>
         <td><span class="source-badge ${i.source === 'online' ? 'source-online' : 'source-offline'}">${i.source === 'online' ? 'Онлайн' : 'Очно'}</span></td>
       </tr>
       `).join('')}
