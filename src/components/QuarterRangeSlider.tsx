@@ -12,9 +12,9 @@ interface QuarterRangeSliderProps {
   helperText?: string;
 }
 
-const SLIDER_HEIGHT = 32;
+const SLIDER_HEIGHT = 28;
 const TICK_WIDTH = 28;
-const HANDLE_SIZE = 20;
+const HANDLE_SIZE = 24;
 
 export default function QuarterRangeSlider({ value, onChange, error, helperText }: QuarterRangeSliderProps) {
   const [dragging, setDragging] = useState<'start' | 'end' | null>(null);
@@ -135,11 +135,10 @@ export default function QuarterRangeSlider({ value, onChange, error, helperText 
           <Box
             sx={{
               position: 'absolute',
-              top: 2,
-              bottom: 2,
-              left: `calc(${startPercent}% + ${HANDLE_SIZE / 2 - 4}px)`,
-              width: `calc(${endPercent - startPercent}% - ${HANDLE_SIZE - 8}px)`,
-              bgcolor: 'linear-gradient(90deg, #4caf50, #2196f3)',
+              top: 3,
+              bottom: 3,
+              left: `calc(${startPercent}% + ${HANDLE_SIZE / 2}px)`,
+              width: `calc(${endPercent - startPercent}% - ${HANDLE_SIZE}px)`,
               background: 'linear-gradient(90deg, #4caf50, #2196f3)',
               borderRadius: 1,
               opacity: 0.3,
@@ -150,7 +149,6 @@ export default function QuarterRangeSlider({ value, onChange, error, helperText 
           {Array.from({ length: TOTAL_QUARTERS }, (_, i) => {
             const q = i + 1;
             const inRange = q >= value.start && q <= value.end;
-            const yearChange = i > 0 && (i % 4 === 0);
             return (
               <Box
                 key={q}
@@ -160,33 +158,21 @@ export default function QuarterRangeSlider({ value, onChange, error, helperText 
                   bottom: 0,
                   left: `${(i / (TOTAL_QUARTERS - 1)) * 100}%`,
                   width: TICK_WIDTH,
-                  ml: `calc(${(i / (TOTAL_QUARTERS - 1)) * 100}% - ${TICK_WIDTH / 2}px)`,
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  justifyContent: 'flex-end',
+                  pb: 0.5,
                 }}
               >
                 <Box
                   sx={{
-                    width: 4,
-                    height: 8,
+                    width: 3,
+                    height: 6,
                     bgcolor: inRange ? '#4caf50' : '#bdbdbd',
                     borderRadius: 1,
-                    mb: 0.3,
                   }}
                 />
-                <Typography
-                  variant="caption"
-                  sx={{
-                    fontSize: '0.55rem',
-                    color: inRange ? '#2e7d32' : '#999',
-                    fontWeight: inRange ? 600 : 400,
-                    display: { xs: 'none', sm: 'block' },
-                  }}
-                >
-                  {yearChange ? QUARTER_START_YEAR + (i / 4) : ''}
-                </Typography>
               </Box>
             );
           })}
@@ -196,10 +182,11 @@ export default function QuarterRangeSlider({ value, onChange, error, helperText 
             onPointerDown={handlePointerDown('start')}
             sx={{
               position: 'absolute',
-              top: HANDLE_SIZE / 2 - 4,
-              left: `calc(${startPercent}% - ${HANDLE_SIZE / 2 + 2}px)`,
+              top: '50%',
+              left: `calc(${startPercent}% - ${HANDLE_SIZE / 2}px)`,
               width: HANDLE_SIZE,
-              height: SLIDER_HEIGHT + 8,
+              height: HANDLE_SIZE,
+              transform: 'translateY(-50%)',
               bgcolor: '#4caf50',
               border: '2px solid white',
               borderRadius: '50%',
@@ -212,21 +199,18 @@ export default function QuarterRangeSlider({ value, onChange, error, helperText 
               transition: dragging === 'start' ? 'none' : 'left 0.1s',
               '&:hover': { bgcolor: '#388e3c' },
             }}
-          >
-            <Typography variant="caption" sx={{ color: 'white', fontWeight: 700, fontSize: '0.6rem' }}>
-              {value.start}
-            </Typography>
-          </Box>
+          />
 
           {/* End handle */}
           <Box
             onPointerDown={handlePointerDown('end')}
             sx={{
               position: 'absolute',
-              top: HANDLE_SIZE / 2 - 4,
-              left: `calc(${endPercent}% - ${HANDLE_SIZE / 2 + 2}px)`,
+              top: '50%',
+              left: `calc(${endPercent}% - ${HANDLE_SIZE / 2}px)`,
               width: HANDLE_SIZE,
-              height: SLIDER_HEIGHT + 8,
+              height: HANDLE_SIZE,
+              transform: 'translateY(-50%)',
               bgcolor: '#2196f3',
               border: '2px solid white',
               borderRadius: '50%',
@@ -239,11 +223,7 @@ export default function QuarterRangeSlider({ value, onChange, error, helperText 
               transition: dragging === 'end' ? 'none' : 'left 0.1s',
               '&:hover': { bgcolor: '#1976d2' },
             }}
-          >
-            <Typography variant="caption" sx={{ color: 'white', fontWeight: 700, fontSize: '0.6rem' }}>
-              {value.end}
-            </Typography>
-          </Box>
+          />
         </Box>
       </Box>
 

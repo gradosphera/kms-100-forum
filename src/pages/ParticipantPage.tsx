@@ -29,6 +29,8 @@ import {
   getTrackIcon,
   getTrackLabel,
   getTrackColor,
+  getTrackById,
+  TrackOption,
 } from '@/config/env';
 import {
   Initiative,
@@ -125,6 +127,48 @@ function AudienceCheckboxes({ value, onChange }: { value: string[]; onChange: (v
   );
 }
 
+// --- Track Info Card ---
+
+function TrackInfoCard({ track }: { track: TrackOption }) {
+  return (
+    <Paper
+      sx={{
+        p: 2.5,
+        mb: 3,
+        bgcolor: '#f0f7ff',
+        border: '1px solid #bbdefb',
+        borderRadius: 2,
+      }}
+    >
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+        <Typography variant="h3" sx={{ fontSize: '2.2rem' }}>{track.icon}</Typography>
+        <Box>
+          <Typography variant="h6" sx={{ fontWeight: 700, color: '#1a237e', lineHeight: 1.2 }}>{track.label}</Typography>
+          <Typography variant="body2" sx={{ color: '#666' }}>{track.description}</Typography>
+        </Box>
+      </Box>
+
+      <Typography variant="subtitle2" sx={{ fontWeight: 600, color: '#1565c0', mb: 1 }}>
+        📋 Вопросы для обсуждения:
+      </Typography>
+      <Box sx={{ mb: 2, pl: 1 }}>
+        {track.questions.map((q, i) => (
+          <Typography key={i} variant="body2" sx={{ color: '#333', mb: 0.5, lineHeight: 1.5 }}>
+            {'•'} {q}
+          </Typography>
+        ))}
+      </Box>
+
+      <Box sx={{ bgcolor: '#e8f5e9', border: '1px solid #a5d6a7', borderRadius: 2, p: 1.5 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600, color: '#2e7d32', mb: 0.5 }}>
+          🎯 Ожидаемый результат:
+        </Typography>
+        <Typography variant="body2" sx={{ color: '#1b5e20', lineHeight: 1.5 }}>{track.expectedResult}</Typography>
+      </Box>
+    </Paper>
+  );
+}
+
 function Step1({ state, setState, onNext }: { state: WizardState; setState: React.Dispatch<React.SetStateAction<WizardState>>; onNext: () => void }) {
   return (
     <>
@@ -168,15 +212,30 @@ function Step2({ state, setState, onBack, onNext }: { state: WizardState; setSta
 
   return (
     <>
+      {state.selectedTrack && (
+        <TrackInfoCard track={getTrackById(state.selectedTrack)!} />
+      )}
       <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Расскажите подробнее</Typography>
-      <TextField fullWidth multiline rows={4} label="Суть инициативы *" value={state.title} onChange={handleTitleChange} placeholder="Опишите вашу идею..." required sx={{ mb: 2 }} />
+      <TextField fullWidth multiline rows={4} label="Суть инициативы *" value={state.title} onChange={handleTitleChange} placeholder="Например: Создать пешеходную тропу от парка им. Гагарина до набережной с информационными стендами об истории города..." required sx={{ mb: 2 }} />
+      <Typography variant="caption" sx={{ color: '#999', display: 'block', mb: 2 }}>
+        Опишите конкретную идею: что именно хотите реализовать и почему это важно для города
+      </Typography>
       {state.selectedTrack && <TagCloud track={state.selectedTrack} onTagClick={handleTagClick} />}
       <DuplicateHint matches={duplicates} />
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 3, mb: 1, color: '#333' }}>Где и для кого?</Typography>
+      <Typography variant="caption" sx={{ color: '#999', display: 'block', mb: 1 }}>
+        Укажите территорию, на которой будет реализована инициатива
+      </Typography>
       <LocationRadioGroup value={state.location} onChange={(val) => setState((s) => ({ ...s, location: val }))} />
       <Typography variant="subtitle1" sx={{ fontWeight: 600, mt: 3, mb: 1, color: '#333' }}>Целевая аудитория</Typography>
       <AudienceCheckboxes value={state.audience} onChange={(vals) => setState((s) => ({ ...s, audience: vals }))} />
-      <TextField fullWidth multiline rows={3} label="Ожидаемый результат" value={state.result} onChange={(e) => setState((s) => ({ ...s, result: e.target.value }))} placeholder="Что изменится благодаря вашей инициативе?" sx={{ mt: 3, mb: 2 }} />
+      <Typography variant="caption" sx={{ color: '#999', display: 'block', mb: 1 }}>
+        Выберите всех, кто будет пользоваться результатом инициативы
+      </Typography>
+      <TextField fullWidth multiline rows={3} label="Ожидаемый результат" value={state.result} onChange={(e) => setState((s) => ({ ...s, result: e.target.value }))} placeholder="Например: Будет обустроено 5 км пешеходной маршрутной сети с навигацией и информационными указателями..." sx={{ mt: 3, mb: 2 }} />
+      <Typography variant="caption" sx={{ color: '#999', display: 'block', mb: 2 }}>
+        Измеримый результат: что конкретно изменится в городе после реализации
+      </Typography>
       <QuarterRangeSlider
         value={{ start: state.quarterStart, end: state.quarterEnd }}
         onChange={(q) => setState((s) => ({ ...s, quarterStart: q.start, quarterEnd: q.end }))}
@@ -257,6 +316,9 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
 
   return (
     <>
+      {state.selectedTrack && (
+        <TrackInfoCard track={getTrackById(state.selectedTrack)!} />
+      )}
       <Typography variant="h4" sx={{ fontWeight: 700, mb: 2, color: '#1a237e' }}>Проверьте и отправьте</Typography>
       <Paper sx={{ bgcolor: '#f5f7fa', borderRadius: 2, p: 2, mb: 2 }}>
         {previewLines.map((line) => (
