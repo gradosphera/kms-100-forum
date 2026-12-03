@@ -287,7 +287,9 @@ export async function exportBlagoRewards(pin: string): Promise<Blob> {
 
 // --- Captcha ---
 
-export async function fetchCaptcha(): Promise<CaptchaResponse> {
+export async function fetchCaptcha(): Promise<CaptchaResponse | null> {
+  // In cloud mode, no captcha backend available — skip captcha
+  if (isCloudMode) return null;
   const res = await localFetch('/api/captcha');
   return res.json();
 }
