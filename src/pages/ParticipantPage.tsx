@@ -227,6 +227,10 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
         '2029–2030': '2029-2030',
         'К 100-летию в 2032 г.': '2032',
       };
+      // Generate device hash for spam prevention
+      const deviceHash = await navigator.clipboard.writeText('')
+        .then(() => crypto.randomUUID())
+        .catch(() => crypto.randomUUID());
       const body: any = {
         track: state.selectedTrack!,
         title: state.title,
@@ -234,6 +238,7 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
         expected_result: state.result,
         target_year: yearMap[state.year] || state.year,
         ton_wallet: walletAddress || null,
+        device_hash: deviceHash,
       };
       if (APP_STAGE !== 'FORUM_OFFLINE') body.stage = APP_STAGE.toLowerCase().replace(/_/g, '_');
       if (captcha) { body.captcha_session = captcha.session_id; body.captcha_answer = parseInt(captchaAnswer); }
