@@ -388,6 +388,7 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
 }
 
 export default function ParticipantPage() {
+  const { tabValue, setTabValue } = useTabContext();
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [wizardState, setWizardState] = useState<WizardState>({
     selectedTrack: null,
@@ -446,8 +447,6 @@ export default function ParticipantPage() {
       </Box>
     );
   }
-
-  const { tabValue, setTabValue } = useTabContext();
 
   return (
     <Box>
