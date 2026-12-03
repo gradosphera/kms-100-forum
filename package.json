@@ -12,7 +12,6 @@
     "@emotion/react": "^11.11.1",
     "@emotion/styled": "^11.11.0",
     "@mui/material": "^5.15.0",
-    "@supabase/supabase-js": "^2.45.0",
     "@tonconnect/sdk": "5.0.0",
     "@tonconnect/ui-react": "5.0.1",
     "@tma.js/sdk-react": "3.0.23",
