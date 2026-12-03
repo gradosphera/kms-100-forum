@@ -241,13 +241,14 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
       toast.success('Спасибо! Ваша идея принята!');
       onSuccess();
     } catch (e: any) {
+      console.error('Submit error:', e);
       const msg = e.message || 'Ошибка отправки';
       if (msg.includes('капч') || msg.includes('Капч')) {
         setCaptchaError(msg);
         const newCaptcha = await fetchCaptcha().catch(() => null);
         if (newCaptcha) setCaptcha(newCaptcha);
       } else {
-        toast.error(msg);
+        toast.error('Ошибка: ' + msg);
       }
     } finally { setSubmitting(false); }
   };
