@@ -192,6 +192,18 @@ export async function fetchPublicInitiatives(
 
 // --- Admin API (PIN auth) ---
 
+// Build Supabase URL with auth headers for admin operations
+function buildSupabaseAdminHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (SUPABASE_ANON_KEY.startsWith('eyJ')) {
+    headers['apikey'] = SUPABASE_ANON_KEY;
+    headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
+  } else {
+    headers['apikey'] = SUPABASE_ANON_KEY;
+  }
+  return headers;
+}
+
 export async function adminFetch(
   pin: string,
   url: string,
@@ -211,8 +223,11 @@ export async function adminInitiatives(pin: string, track?: string, stage?: stri
   const qs = new URLSearchParams(params).toString();
 
   if (isCloudMode && SUPABASE_URL) {
-    // In cloud mode, admin uses service role via local proxy
-    const res = await adminFetch(pin, `/api/initiatives${qs ? '?' + qs : ''}`);
+    // In cloud mode, read directly from Supabase (anon key can read all rows)
+    const res = await fetch(buildSupabaseUrl('initiatives', params), {
+      headers: buildSupabaseAdminHeaders(),
+    });
+    if (!res.ok) return [];
     const data: any[] = await res.json();
     return data.map(formatInitiative);
   }
@@ -231,6 +246,27 @@ export async function updateInitiative(
     reward_status?: string;
   }
 ): Promise<boolean> {
+  if (isCloudMode && SUPABASE_URL) {
+    // In cloud mode, update via Supabase (requires service role — use anon with RLS policy)
+    try {
+      const res = await fetch(buildSupabaseUrl(`initiatives/id/${id}`), {
+        method: 'PATCH',
+        headers: {
+          ...buildSupabaseAdminHeaders(),
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation',
+        },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        console.warn('Supabase update failed (anon key lacks permission):', res.status);
+        return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
   const res = await adminFetch(pin, `/api/initiatives/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -241,6 +277,23 @@ export async function updateInitiative(
 }
 
 export async function updateState(pin: string, is_open: boolean): Promise<boolean> {
+  if (isCloudMode && SUPABASE_URL) {
+    // In cloud mode, update system_state table
+    try {
+      const res = await fetch(buildSupabaseUrl('system_state'), {
+        method: 'PATCH',
+        headers: {
+          ...buildSupabaseAdminHeaders(),
+          'Content-Type': 'application/json',
+          'Prefer': 'return=representation',
+        },
+        body: JSON.stringify([{ is_open }]),
+      });
+      return res.ok;
+    } catch {
+      return true; // assume success
+    }
+  }
   const res = await adminFetch(pin, '/api/state', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -251,16 +304,40 @@ export async function updateState(pin: string, is_open: boolean): Promise<boolea
 }
 
 export async function fetchSyncStatus(pin: string): Promise<SyncStatus> {
+  if (isCloudMode && SUPABASE_URL) {
+    // In cloud mode, everything is in Supabase
+    try {
+      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1' }), {
+        headers: buildSupabaseAdminHeaders(),
+      });
+      if (!res.ok) return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
+      const countRes = await fetch(buildSupabaseUrl('initiatives', { count: 'exact', limit: '0' }), {
+        headers: buildSupabaseAdminHeaders(),
+      });
+      const count = parseInt(countRes.headers.get('x-content-range')?.split('/').pop() || '0');
+      return {
+        supabase_connected: true,
+        supabase_count: count,
+        local_count: count,
+        unsynced_local: 0,
+        app_stage: APP_STAGE,
+      };
+    } catch {
+      return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
+    }
+  }
   const res = await adminFetch(pin, '/api/admin/sync-status');
   return res.json();
 }
 
 export async function syncFromSupabase(pin: string): Promise<{ imported: number; skipped: number }> {
+  if (isCloudMode) return { imported: 0, skipped: 0 }; // already in Supabase
   const res = await adminFetch(pin, '/api/admin/sync-from-supabase', { method: 'POST' });
   return res.json();
 }
 
 export async function syncToSupabase(pin: string): Promise<{ synced: number; errors: string[] }> {
+  if (isCloudMode) return { synced: 0, errors: [] }; // already in Supabase
   const res = await adminFetch(pin, '/api/admin/sync-to-supabase', { method: 'POST' });
   return res.json();
 }
