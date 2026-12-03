@@ -299,13 +299,21 @@ export async function fetchCaptcha(): Promise<CaptchaResponse | null> {
 export async function submitInitiative(data: InitiativeCreate): Promise<{ id: number; success: boolean }> {
   // In cloud mode, submit directly to Supabase
   if (isCloudMode && SUPABASE_URL) {
+    const isJwtKey = SUPABASE_ANON_KEY.startsWith('eyJ');
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      'Prefer': 'return=representation',
+    };
+    if (isJwtKey) {
+      // JWT-based anon keys (eyJ...) use Authorization header only
+      headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
+    } else {
+      // New publishable keys (sb_publishable_...) use apikey header only
+      headers['apikey'] = SUPABASE_ANON_KEY;
+    }
     const res = await fetch(buildSupabaseUrl('initiatives'), {
       method: 'POST',
-      headers: {
-        'apikey': SUPABASE_ANON_KEY,
-        'Content-Type': 'application/json',
-        'Prefer': 'return=representation',
-      },
+      headers,
       body: JSON.stringify(data),
     });
     if (!res.ok) {
