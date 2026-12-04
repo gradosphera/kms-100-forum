@@ -9,6 +9,7 @@ import {
   Chip,
   Collapse,
   Paper,
+  LinearProgress,
 } from '@mui/material';
 import {
   ChevronLeft,
@@ -289,19 +290,32 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
         ton_wallet: walletAddress || null,
         stage: APP_STAGE !== 'FORUM_OFFLINE' ? APP_STAGE.toLowerCase().replace(/_/g, '_') : undefined,
       };
+      // Map quarters to legacy target_year for backward compatibility
+      if (state.quarterStart && state.quarterEnd) {
+        const startYear = 2027 + Math.floor((state.quarterStart - 1) / 4);
+        const endYear = 2027 + Math.floor((state.quarterEnd - 1) / 4);
+        body.target_year = startYear === endYear ? String(startYear) : `${startYear}–${endYear}`;
+      }
       if (captcha) { body.captcha_session = captcha.session_id; body.captcha_answer = parseInt(captchaAnswer); }
       await submitInitiative(body);
       toast.success('Спасибо! Ваша идея принята!');
       onSuccess();
     } catch (e: any) {
       console.error('Submit error:', e);
-      const msg = e.message || 'Ошибка отправки';
+      let msg = e.message || 'Ошибка отправки';
+      // Handle timeout and network errors
+      if (e.name === 'TimeoutError' || e.message.includes('Failed to fetch')) {
+        msg = 'Нет соединения. Проверьте интернет и попробуйте снова.';
+      }
+      if (msg.includes('null value in column "target_year"')) {
+        msg = 'Ошибка сервера. Попробуйте через минуту.';
+      }
       if (msg.includes('капч') || msg.includes('Капч')) {
         setCaptchaError(msg);
         const newCaptcha = await fetchCaptcha().catch(() => null);
         if (newCaptcha) setCaptcha(newCaptcha);
       } else {
-        toast.error('Ошибка: ' + msg);
+        toast.error(msg);
       }
     } finally { setSubmitting(false); }
   };
@@ -356,6 +370,7 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
           {captchaError && <Typography variant="caption" sx={{ color: '#c62828', mt: 0.5, display: 'block' }}>{captchaError}</Typography>}
         </Box>
       )}
+      {submitting && <LinearProgress sx={{ mb: 2 }} />}
       <Box sx={{ display: 'flex', gap: 2, mt: 3 }}>
         <Button variant="outlined" fullWidth size="large" startIcon={<ChevronLeft />} onClick={onBack}>
           Назад

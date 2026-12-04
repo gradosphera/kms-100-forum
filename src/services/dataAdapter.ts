@@ -167,7 +167,7 @@ export async function fetchPublicInitiatives(
   const params: Record<string, string> = { limit: String(limit) };
   if (track) params.track = track;
   if (stage) params.stage = stage;
-  if (moderator_status) params.moderator_status = moderator_status;
+  // Note: moderator_status is NOT sent as query param to Supabase — filtered client-side
 
   if (isCloudMode && SUPABASE_URL) {
     try {
@@ -175,6 +175,7 @@ export async function fetchPublicInitiatives(
         headers: {
           'apikey': SUPABASE_ANON_KEY,
         },
+        signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) {
         console.warn('Supabase fetch failed:', res.status, res.statusText);
@@ -182,11 +183,16 @@ export async function fetchPublicInitiatives(
       }
       const data: any[] = await res.json();
       // Supabase doesn't store 'source' — derive from stage
-      return data.map((row) => {
+      let result = data.map((row) => {
         const stage = row.stage || 'forum_offline';
         const source = stage === 'forum_offline' ? 'offline' : 'online';
         return formatInitiative({ ...row, source });
       });
+      // Filter by moderator_status client-side (Supabase doesn't support it as query param)
+      if (moderator_status) {
+        result = result.filter((i) => i.moderator_status === moderator_status);
+      }
+      return result;
     } catch (err) {
       console.warn('Supabase fetch error:', err);
       return [];
@@ -196,7 +202,11 @@ export async function fetchPublicInitiatives(
   const qs = new URLSearchParams(params).toString();
   const res = await localFetch(`/api/initiatives/public?${qs}`);
   const data: any[] = await res.json();
-  return data.map(formatInitiative);
+  let result = data.map(formatInitiative);
+  if (moderator_status) {
+    result = result.filter((i) => i.moderator_status === moderator_status);
+  }
+  return result;
 }
 
 // --- Admin API (PIN auth) ---
@@ -398,6 +408,7 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
       method: 'POST',
       headers,
       body: JSON.stringify(data),
+      signal: AbortSignal.timeout(20000),
     });
     if (!res.ok) {
       const text = await res.text();
@@ -412,6 +423,7 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
+    signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) {
     const text = await res.text();
