@@ -29,7 +29,6 @@ import {
   quarterToRange,
   getTrackIcon,
   getTrackLabel,
-  getTrackColor,
   getTrackById,
   TrackOption,
 } from '@/config/env';
@@ -41,11 +40,11 @@ import {
   fetchStatus,
 } from '@/services/dataAdapter';
 import TonConnectBlock from '@/components/TonConnectBlock';
-import { useTabContext } from '@/components/Layout';
+import { useTabContext, useDetailContext } from '@/components/Layout';
 import TrackSelector from '@/components/TrackSelector';
 import QuarterRangeSlider from '@/components/QuarterRangeSlider';
-import StatusBadge from '@/components/StatusBadge';
 import MyInitiativesList from '@/components/MyInitiativesList';
+import InitiativeCard from '@/components/InitiativeCard';
 
 type WizardStep = 1 | 2 | 3 | 'success';
 
@@ -383,7 +382,7 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
   );
 }
 
-function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string; setTrackFilter: (t: string) => void }) {
+function InitiativesList({ trackFilter, setTrackFilter, onOpenDetail }: { trackFilter: string; setTrackFilter: (t: string) => void; onOpenDetail: (init: Initiative) => void }) {
   const [initiatives, setInitiatives] = useState<Initiative[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -458,49 +457,16 @@ function InitiativesList({ trackFilter, setTrackFilter }: { trackFilter: string;
           />
         ))}
       </Box>
-      {filtered.map((init) => {
-        const period = init.target_quarter_start && init.target_quarter_end
-          ? quarterToRange(init.target_quarter_start, init.target_quarter_end)
-          : init.target_year || '';
-        return (
-          <Paper key={init.id} sx={{ p: 2, mb: 1, borderRadius: 2, borderLeft: '4px solid', borderColor: getTrackColor(init.track) || '#1a237e' }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 0.5, flexWrap: 'wrap', gap: 0.5 }}>
-              <Typography variant="subtitle2" sx={{ fontWeight: 700, color: '#1a237e' }}>
-                #{init.id}
-                <Chip label={init.source === 'online' ? 'Онлайн' : 'Офлайн'} size="small" sx={{ ml: 1, fontSize: '0.7rem', height: 20 }} />
-                {init.moderator_status === 'approved' && <StatusBadge status="approved" size="small" />}
-              </Typography>
-              <Chip
-                icon={<span style={{ fontSize: '0.8rem' }}>{getTrackIcon(init.track)}</span>}
-                label={getTrackLabel(init.track)}
-                size="small"
-                sx={{ fontSize: '0.7rem', height: 22 }}
-              />
-            </Box>
-            <Typography variant="body2" sx={{ fontWeight: 600, color: '#333', mb: 0.5 }}>{init.title}</Typography>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-              <Typography variant="caption" sx={{ color: '#666' }}>{init.location_audience}</Typography>
-              {period && (
-                <Chip label={period} size="small" sx={{ fontSize: '0.65rem', height: 18, bgcolor: '#e8eaf6', color: '#1a237e' }} />
-              )}
-              <Typography variant="caption" sx={{ color: '#999' }}>· {new Date(init.created_at).toLocaleDateString('ru-RU')}</Typography>
-            </Box>
-            {init.dao_proposal_url && (
-              <Box sx={{ mt: 1 }}>
-                <a href={init.dao_proposal_url} target="_blank" rel="noopener" style={{ color: '#1a237e', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}>
-                  Голосование ДАО →
-                </a>
-              </Box>
-            )}
-          </Paper>
-        );
-      })}
+      {filtered.map((init) => (
+        <InitiativeCard key={init.id} initiative={init} onOpenDetail={onOpenDetail} />
+      ))}
     </Box>
   );
 }
 
 export default function ParticipantPage() {
   const { tabValue, setTabValue } = useTabContext();
+  const { setSelectedInitiative } = useDetailContext();
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [wizardState, setWizardState] = useState<WizardState>({
     selectedTrack: null,
@@ -576,8 +542,8 @@ export default function ParticipantPage() {
         </Paper>
       )}
 
-      {tabValue === 1 && <InitiativesList trackFilter={trackFilter} setTrackFilter={setTrackFilter} />}
-      {tabValue === 2 && <MyInitiativesList />}
+      {tabValue === 1 && <InitiativesList trackFilter={trackFilter} setTrackFilter={setTrackFilter} onOpenDetail={setSelectedInitiative} />}
+      {tabValue === 2 && <MyInitiativesList onOpenDetail={setSelectedInitiative} />}
     </Box>
   );
 }

@@ -9,6 +9,8 @@ import {
   Typography,
   
 } from '@mui/material';
+import { Initiative } from '@/services/dataAdapter';
+import InitiativeDetailPanel from '@/components/InitiativeDetailPanel';
 
 // --- Tab Context ---
 
@@ -23,7 +25,23 @@ function useTabContext() {
   return useContext(TabContext);
 }
 
-export { useTabContext };
+// --- Initiative Detail Context ---
+
+interface DetailContextValue {
+  selectedInitiative: Initiative | null;
+  setSelectedInitiative: (init: Initiative | null) => void;
+}
+
+const DetailContext = createContext<DetailContextValue>({
+  selectedInitiative: null,
+  setSelectedInitiative: () => {},
+});
+
+function useDetailContext() {
+  return useContext(DetailContext);
+}
+
+export { useTabContext, useDetailContext };
 
 // --- Types ---
 
@@ -90,6 +108,7 @@ export default function Layout({ stage, children }: LayoutProps) {
   const embedMode = searchParams.get('embed') === 'true';
   // isMobile removed - unused
   const [tabValue, setTabValue] = useState(0);
+  const [selectedInitiative, setSelectedInitiative] = useState<Initiative | null>(null);
 
   // Initialize Telegram WebApp
   useEffect(() => {
@@ -125,90 +144,95 @@ export default function Layout({ stage, children }: LayoutProps) {
   };
 
   return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        bgcolor: 'background.default',
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      {/* Stage banner */}
-      {!embedMode && <StageBanner stage={stage} />}
+    <DetailContext.Provider value={{ selectedInitiative, setSelectedInitiative }}>
+      <Box
+        sx={{
+          minHeight: '100vh',
+          bgcolor: 'background.default',
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        {/* Stage banner */}
+        {!embedMode && <StageBanner stage={stage} />}
 
-      {/* Header */}
-      {!embedMode && (
-        <Box
-          sx={{
-            bgcolor: 'primary.main',
-            color: 'white',
-            py: { xs: 1.5, sm: 2 },
-            px: { xs: 2, sm: 3 },
-          }}
-        >
-          <Container maxWidth="sm" sx={{ textAlign: 'center' }}>
-            <Typography
-              variant="h5"
-              component="h1"
-              sx={{ fontWeight: 700, fontSize: { xs: '1.25rem', sm: '1.5rem' } }}
-            >
-              Слёт городских сообществ
-            </Typography>
-            <Typography
-              variant="body2"
-              sx={{ opacity: 0.85, fontSize: { xs: '0.8rem', sm: '0.9rem' } }}
-            >
-              «Вызов 100-летия» — Комсомольск-на-Амуре
-            </Typography>
-          </Container>
+        {/* Header */}
+        {!embedMode && (
+          <Box
+            sx={{
+              bgcolor: 'primary.main',
+              color: 'white',
+              py: { xs: 1.5, sm: 2 },
+              px: { xs: 2, sm: 3 },
+            }}
+          >
+            <Container maxWidth="sm" sx={{ textAlign: 'center' }}>
+              <Typography
+                variant="h5"
+                component="h1"
+                sx={{ fontWeight: 700, fontSize: { xs: '1.25rem', sm: '1.5rem' } }}
+              >
+                Слёт городских сообществ
+              </Typography>
+              <Typography
+                variant="body2"
+                sx={{ opacity: 0.85, fontSize: { xs: '0.8rem', sm: '0.9rem' } }}
+              >
+                «Вызов 100-летия» — Комсомольск-на-Амуре
+              </Typography>
+            </Container>
+          </Box>
+        )}
+
+        {/* Tabs */}
+        {!embedMode && (
+          <Paper elevation={0} sx={{ borderBottom: 2, borderColor: 'divider' }}>
+            <Container maxWidth="sm">
+              <Tabs
+                value={tabValue}
+                onChange={handleTabChange}
+                variant="fullWidth"
+                textColor="primary"
+                indicatorColor="primary"
+              >
+                <Tab label="Подать инициативу" />
+                <Tab
+                  label={
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                      Уже предложенные идеи
+                    </Box>
+                  }
+                />
+                <Tab label="Мои инициативы" />
+              </Tabs>
+            </Container>
+          </Paper>
+        )}
+
+        {/* Main content */}
+        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <TabContext.Provider value={{ tabValue, setTabValue }}>
+            {embedMode ? children : (
+              <>
+                <TabPanel value={tabValue} index={0}>
+                  {children}
+                </TabPanel>
+                <TabPanel value={tabValue} index={1}>
+                  {children}
+                </TabPanel>
+                <TabPanel value={tabValue} index={2}>
+                  {children}
+                </TabPanel>
+              </>
+            )}
+          </TabContext.Provider>
         </Box>
-      )}
 
-      {/* Tabs */}
-      {!embedMode && (
-        <Paper elevation={0} sx={{ borderBottom: 2, borderColor: 'divider' }}>
-          <Container maxWidth="sm">
-            <Tabs
-              value={tabValue}
-              onChange={handleTabChange}
-              variant="fullWidth"
-              textColor="primary"
-              indicatorColor="primary"
-            >
-              <Tab label="Подать инициативу" />
-              <Tab
-                label={
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    Уже предложенные идеи
-                  </Box>
-                }
-              />
-              <Tab label="Мои инициативы" />
-            </Tabs>
-          </Container>
-        </Paper>
-      )}
-
-      {/* Main content */}
-      <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <TabContext.Provider value={{ tabValue, setTabValue }}>
-          {embedMode ? children : (
-            <>
-              <TabPanel value={tabValue} index={0}>
-                {children}
-              </TabPanel>
-              <TabPanel value={tabValue} index={1}>
-                {children}
-              </TabPanel>
-              <TabPanel value={tabValue} index={2}>
-                {children}
-              </TabPanel>
-            </>
-          )}
-        </TabContext.Provider>
+        {/* Toast notifications handled by react-hot-toast globally */}
       </Box>
 
-      {/* Toast notifications handled by react-hot-toast globally */}
-    </Box>
+      {/* Global detail panel portal */}
+      <InitiativeDetailPanel initiative={selectedInitiative} onClose={() => setSelectedInitiative(null)} />
+    </DetailContext.Provider>
   );
 }

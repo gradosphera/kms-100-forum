@@ -56,7 +56,7 @@ export const TRACKS: TrackOption[] = [
     color: '#2196F3',
   },
   {
-    id: 'landscaping',
+    id: 'blagoustroystvo',
     label: 'Благоустройство',
     icon: '🌳',
     description: 'Улучшение общественных пространств и городской среды',
@@ -87,7 +87,7 @@ export const TRACKS: TrackOption[] = [
     color: '#FF9800',
   },
   {
-    id: 'info_policy',
+    id: 'infopolicy',
     label: 'Информационная политика',
     icon: '📢',
     description: 'Информирование жителей и обратная связь',
