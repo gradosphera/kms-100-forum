@@ -324,22 +324,18 @@ export async function updateState(pin: string, is_open: boolean): Promise<boolea
 
 export async function fetchSyncStatus(pin: string): Promise<SyncStatus> {
   if (isCloudMode && SUPABASE_URL) {
-    // In cloud mode, use Pi-server proxy to bypass IP restrictions
-    // GitHub Pages doesn't support Edge Functions, so we use the Pi-server as proxy
-    if (!API_URL) {
-      return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
-    }
-
-    const proxyUrl = `${API_URL}/api/supabase/proxy`;
+    // In cloud mode, use Vercel Edge Function proxy to bypass IP restrictions
     try {
-      // Check connection and get count
-      const res = await fetch(`${proxyUrl}?table=initiatives&limit=1`, {
+      const res = await fetch('/api/supabase/proxy?table=initiatives&limit=1', {
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
       
-      const data: any = await res.json();
-      const count = data.count || 0;
+      const countRes = await fetch('/api/supabase/proxy?table=initiatives&limit=0&prefer=count', {
+        signal: AbortSignal.timeout(10000),
+      });
+      const countData: any = countRes.ok ? await countRes.json() : { count: 0 };
+      const count = countData.count || 0;
       
       return {
         supabase_connected: true,
@@ -402,11 +398,10 @@ export async function fetchCaptcha(): Promise<CaptchaResponse | null> {
 export async function submitInitiative(data: InitiativeCreate): Promise<{ id: number; success: boolean }> {
   const timeout = 10000; // 10s timeout for faster feedback
 
-  // 1. Pi-server proxy (works on GitHub Pages — bypasses Supabase IP restrictions)
-  if (isCloudMode && SUPABASE_URL && API_URL) {
-    const proxyUrl = `${API_URL}/api/initiatives/proxy`;
+  // 1. Vercel Edge Function proxy (bypasses Supabase IP restrictions)
+  if (isCloudMode && SUPABASE_URL) {
     try {
-      const res = await fetch(proxyUrl, {
+      const res = await fetch('/api/initiatives/proxy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...data, stage: APP_STAGE }),
@@ -415,26 +410,9 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
       if (res.ok) {
         return res.json();
       }
-      console.warn('Pi-server proxy failed with status', res.status, '— trying HTTPS fallback');
+      console.warn('Vercel proxy failed with status', res.status, '— trying direct Supabase');
     } catch (e) {
-      console.warn('Pi-server HTTP unavailable, trying HTTPS fallback:', e);
-    }
-
-    // 1b. HTTPS fallback (if Pi-server is on HTTP but site is HTTPS)
-    try {
-      const httpsUrl = API_URL.replace('http://', 'https://').replace('192.168.4.1', '192.168.4.1');
-      const res = await fetch(`${httpsUrl}/api/initiatives/proxy`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, stage: APP_STAGE }),
-        signal: AbortSignal.timeout(timeout),
-      });
-      if (res.ok) {
-        return res.json();
-      }
-      console.warn('Pi-server HTTPS also failed');
-    } catch (e) {
-      console.warn('Pi-server HTTPS also unavailable');
+      console.warn('Vercel proxy unavailable, trying direct Supabase:', e);
     }
   }
 

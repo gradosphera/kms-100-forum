@@ -22,14 +22,25 @@ declare global {
   }
 }
 
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
 export default async function handler(request: Request): Promise<Response> {
+  // Handle CORS preflight
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
   const SUPABASE_URL = process.env.SUPABASE_URL;
   const SUPABASE_SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE) {
     return new Response(
       JSON.stringify({ error: 'Supabase configuration missing' }),
-      { status: 503, headers: { 'Content-Type': 'application/json' } }
+      { status: 503, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
     );
   }
 
@@ -39,7 +50,7 @@ export default async function handler(request: Request): Promise<Response> {
   } catch {
     return new Response(
       JSON.stringify({ error: 'Invalid JSON body' }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
+      { status: 400, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
     );
   }
 
@@ -48,7 +59,7 @@ export default async function handler(request: Request): Promise<Response> {
   if (!track || !title || !location_audience || !expected_result) {
     return new Response(
       JSON.stringify({ error: 'Missing required fields' }),
-      { status: 400, headers: { 'Content-Type': 'application/json' } }
+      { status: 400, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
     );
   }
 
@@ -83,19 +94,19 @@ export default async function handler(request: Request): Promise<Response> {
       const text = await response.text();
       return new Response(
         JSON.stringify({ error: `Supabase error: ${response.status} ${text.substring(0, 200)}` }),
-        { status: response.status, headers: { 'Content-Type': 'application/json' } }
+        { status: response.status, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
       );
     }
 
     const data = await response.json();
     return new Response(
       JSON.stringify({ id: data.id, success: true }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } }
+      { status: 200, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
     );
   } catch (error: any) {
     return new Response(
       JSON.stringify({ error: `Network error: ${error.message}` }),
-      { status: 502, headers: { 'Content-Type': 'application/json' } }
+      { status: 502, headers: { 'Content-Type': 'application/json', ...CORS_HEADERS } }
     );
   }
 }
