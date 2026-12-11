@@ -1167,6 +1167,54 @@ async def api_sync_status(x_pin: Optional[str] = Header(None)):
     }
 
 
+# --- API: Supabase Proxy (for GitHub Pages frontend) ---
+
+@app.get("/api/supabase/proxy")
+async def api_supabase_proxy(table: str, limit: int = 1000, prefer: Optional[str] = None):
+    """
+    Proxy GET requests to Supabase REST API.
+    Used by GitHub Pages frontend to read data from Supabase.
+    
+    Query params:
+      - table: Supabase table name (e.g., 'initiatives')
+      - limit: max rows to return
+      - prefer: optional Prefer header value (e.g., 'count=exact')
+    """
+    if not USE_SUPABASE or not supabase_client:
+        raise HTTPException(status_code=503, detail="Supabase not configured")
+
+    try:
+        # Build query params for Supabase
+        params = {"limit": str(limit)}
+        
+        headers = supabase_client.anon_headers.copy()
+        if prefer:
+            headers["Prefer"] = prefer
+
+        resp = supabase_client._http.get(
+            f"{supabase_client.rest_base}/{table}",
+            headers=headers,
+            params=params,
+        )
+
+        if resp.status_code == 200:
+            # Check for count header
+            count_header = resp.headers.get("content-range", "")
+            if count_header and "/" in count_header:
+                total = int(count_header.split("/")[-1])
+                return {"count": total, "data": resp.json()}
+            return {"count": len(resp.json()), "data": resp.json()}
+        else:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Supabase error: {resp.status_code} {resp.text[:200]}"
+            )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Proxy error: {e}")
+
+
 # --- Main ---
 
 if __name__ == "__main__":
