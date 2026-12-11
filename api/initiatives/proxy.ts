@@ -12,6 +12,16 @@ export const config = {
   runtime: 'edge',
 };
 
+// Vercel Edge Runtime provides process.env as a global (not Node.js)
+declare global {
+  namespace NodeJS {
+    interface ProcessEnv {
+      SUPABASE_URL: string;
+      SUPABASE_SERVICE_ROLE_KEY: string;
+    }
+  }
+}
+
 export default async function handler(request: Request): Promise<Response> {
   const SUPABASE_URL = process.env.SUPABASE_URL;
   const SUPABASE_SERVICE_ROLE = process.env.SUPABASE_SERVICE_ROLE_KEY;
