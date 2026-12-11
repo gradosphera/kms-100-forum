@@ -323,15 +323,16 @@ export async function updateState(pin: string, is_open: boolean): Promise<boolea
 }
 
 export async function fetchSyncStatus(pin: string): Promise<SyncStatus> {
-  if (isCloudMode && SUPABASE_URL) {
+  if (isCloudMode && SUPABASE_URL && API_URL) {
     // In cloud mode, use Vercel Edge Function proxy to bypass IP restrictions
+    const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
     try {
-      const res = await fetch('/api/supabase/proxy?table=initiatives&limit=1', {
+      const res = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&limit=1`, {
         signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
       
-      const countRes = await fetch('/api/supabase/proxy?table=initiatives&limit=0&prefer=count', {
+      const countRes = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&limit=0&prefer=count`, {
         signal: AbortSignal.timeout(10000),
       });
       const countData: any = countRes.ok ? await countRes.json() : { count: 0 };
@@ -399,9 +400,10 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
   const timeout = 10000; // 10s timeout for faster feedback
 
   // 1. Vercel Edge Function proxy (bypasses Supabase IP restrictions)
-  if (isCloudMode && SUPABASE_URL) {
+  if (isCloudMode && SUPABASE_URL && API_URL) {
     try {
-      const res = await fetch('/api/initiatives/proxy', {
+      const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
+      const res = await fetch(`${vercelUrl}/api/initiatives/proxy`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...data, stage: APP_STAGE }),
