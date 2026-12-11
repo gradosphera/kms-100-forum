@@ -1167,7 +1167,61 @@ async def api_sync_status(x_pin: Optional[str] = Header(None)):
     }
 
 
-# --- API: Supabase Proxy (for GitHub Pages frontend) ---
+# --- API: Initiatives Proxy (POST to Supabase for GitHub Pages frontend) ---
+
+class InitiativeProxyPayload(BaseModel):
+    track: str
+    title: str
+    location_audience: str
+    expected_result: str
+    target_year: str
+    stage: Optional[str] = None
+    ton_wallet: Optional[str] = None
+
+
+@app.post("/api/initiatives/proxy")
+async def api_initiatives_proxy(data: InitiativeProxyPayload):
+    """
+    Proxy POST request to Supabase REST API.
+    Used by GitHub Pages frontend to submit initiatives to Supabase.
+    """
+    if not USE_SUPABASE or not supabase_client:
+        raise HTTPException(status_code=503, detail="Supabase not configured")
+
+    stage = data.stage or APP_STAGE
+    if stage not in ("PRE_FORUM", "FORUM_OFFLINE", "POST_FORUM"):
+        stage = "FORUM_OFFLINE"
+
+    # Generate device_hash (random for proxy, since we don't have cookie/device_id)
+    device_hash = hashlib.sha256(secrets.token_urlsafe(32).encode()).hexdigest()
+
+    try:
+        resp = supabase_client._http.post(
+            f"{supabase_client.rest_base}/initiatives",
+            headers=supabase_client.anon_headers,
+            json={
+                "stage": stage.lower().replace("-", "_"),
+                "track": data.track,
+                "title": data.title,
+                "location_audience": data.location_audience,
+                "expected_result": data.expected_result,
+                "target_year": data.target_year,
+                "device_hash": device_hash,
+                "ton_wallet": data.ton_wallet,
+            },
+        )
+        if resp.status_code not in (201, 200):
+            raise HTTPException(status_code=502, detail=f"Supabase error: {resp.status_code} {resp.text[:200]}")
+
+        created = resp.json()
+        return {"id": created.get("id"), "success": True}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Proxy error: {e}")
+
+
+# --- API: Supabase Proxy (GET for GitHub Pages frontend) ---
 
 @app.get("/api/supabase/proxy")
 async def api_supabase_proxy(table: str, limit: int = 1000, prefer: Optional[str] = None):

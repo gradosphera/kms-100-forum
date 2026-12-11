@@ -399,20 +399,23 @@ export async function fetchCaptcha(): Promise<CaptchaResponse | null> {
 export async function submitInitiative(data: InitiativeCreate): Promise<{ id: number; success: boolean }> {
   const timeout = 10000; // 10s timeout for faster feedback
 
-  // 1. Vercel Edge Function proxy (bypasses Supabase IP restrictions)
-  try {
-    const res = await fetch('/api/initiatives/proxy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-      signal: AbortSignal.timeout(timeout),
-    });
-    if (res.ok) {
-      return res.json();
+  // 1. Pi-server proxy (works on GitHub Pages — bypasses Supabase IP restrictions)
+  if (isCloudMode && SUPABASE_URL && API_URL) {
+    try {
+      const proxyUrl = `${API_URL}/api/initiatives/proxy`;
+      const res = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, stage: APP_STAGE }),
+        signal: AbortSignal.timeout(timeout),
+      });
+      if (res.ok) {
+        return res.json();
+      }
+      console.warn('Pi-server proxy failed with status', res.status, '— trying direct Supabase');
+    } catch (e) {
+      console.warn('Pi-server proxy unavailable, trying direct Supabase:', e);
     }
-    console.warn('Vercel proxy failed with status', res.status, '— trying direct Supabase');
-  } catch (e) {
-    console.warn('Vercel proxy unavailable, trying direct Supabase:', e);
   }
 
   // 2. Fallback: direct Supabase (cloud mode)
