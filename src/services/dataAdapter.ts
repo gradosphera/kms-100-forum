@@ -324,16 +324,19 @@ export async function updateState(pin: string, is_open: boolean): Promise<boolea
 
 export async function fetchSyncStatus(pin: string): Promise<SyncStatus> {
   if (isCloudMode && SUPABASE_URL) {
-    // In cloud mode, everything is in Supabase
+    // In cloud mode, use Vercel proxy to bypass IP restrictions
     try {
-      const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1' }), {
-        headers: buildSupabaseAdminHeaders(),
+      const res = await fetch('/api/supabase/proxy?table=initiatives&limit=1', {
+        signal: AbortSignal.timeout(10000),
       });
       if (!res.ok) return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
-      const countRes = await fetch(buildSupabaseUrl('initiatives', { count: 'exact', limit: '0' }), {
-        headers: buildSupabaseAdminHeaders(),
+      
+      const countRes = await fetch('/api/supabase/proxy?table=initiatives&limit=0&prefer=count', {
+        signal: AbortSignal.timeout(10000),
       });
-      const count = parseInt(countRes.headers.get('x-content-range')?.split('/').pop() || '0');
+      const countData: any = countRes.ok ? await countRes.json() : { count: 0 };
+      const count = countData.count || 0;
+      
       return {
         supabase_connected: true,
         supabase_count: count,

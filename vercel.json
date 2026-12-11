@@ -13,6 +13,10 @@
       "destination": "/api/initiatives/proxy.ts"
     },
     {
+      "source": "/api/supabase/proxy",
+      "destination": "/api/supabase/proxy.ts"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
