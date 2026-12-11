@@ -302,13 +302,20 @@ function Step3({ state, walletAddress, setWalletAddress, onBack, onSuccess }: { 
     } catch (e: any) {
       console.error('Submit error:', e);
       let msg = e.message || 'Ошибка отправки';
+
       // Handle timeout and network errors
-      if (e.name === 'TimeoutError' || e.message.includes('Failed to fetch')) {
-        msg = 'Нет соединения. Проверьте интернет и попробуйте снова.';
+      if (e.name === 'TimeoutError' || e.message.includes('Failed to fetch') || e.message.includes('fetch failed')) {
+        msg = 'Сервер не отвечает. Проверьте интернет и попробуйте снова.';
       }
-      if (msg.includes('null value in column "target_year"')) {
+      // Supabase IP block / rate limit indicator
+      if (e.message.includes('429') || e.message.includes('rate limit') || e.message.includes('Too Many Requests')) {
+        msg = 'Слишком много запросов. Подождите минуту и попробуйте снова.';
+      }
+      // Supabase constraint errors
+      if (msg.includes('null value in column') || msg.includes('violates')) {
         msg = 'Ошибка сервера. Попробуйте через минуту.';
       }
+      // Captcha errors
       if (msg.includes('капч') || msg.includes('Капч')) {
         setCaptchaError(msg);
         const newCaptcha = await fetchCaptcha().catch(() => null);

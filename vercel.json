@@ -9,6 +9,10 @@
       "destination": "/api/tonconnect-manifest"
     },
     {
+      "source": "/api/initiatives/proxy",
+      "destination": "/api/initiatives/proxy.ts"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

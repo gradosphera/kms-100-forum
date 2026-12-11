@@ -636,6 +636,72 @@ async def api_create_initiative(data: InitiativeCreate, request: Request, device
     return response
 
 
+# --- API: Proxy (bypasses Supabase IP restrictions) ---
+
+@app.post("/api/initiatives/proxy")
+async def api_proxy_initiative(data: InitiativeCreate, request: Request, device_id: Optional[str] = Cookie(None)):
+    """Proxy for submitting initiatives through the backend (bypasses Supabase IP restrictions)."""
+    if not USE_SUPABASE or not supabase_client:
+        raise HTTPException(status_code=503, detail="Облачный сервис недоступен")
+
+    # Get or create device_id
+    if not device_id:
+        device_id = secrets.token_urlsafe(32)
+
+    ip = request.client.host if request.client else "unknown"
+    device_hash = hashlib.sha256(f"{device_id}:{ip}".encode()).hexdigest()
+
+    # Validate track
+    if data.track not in TRACKS:
+        raise HTTPException(status_code=400, detail="Неверная площадка")
+
+    # Validate ton_wallet if provided
+    ton_wallet = None
+    if data.ton_wallet:
+        valid, msg = validate_ton_address(data.ton_wallet)
+        if not valid:
+            raise HTTPException(status_code=400, detail=msg)
+        ton_wallet = data.ton_wallet.strip()
+
+    # Determine stage
+    stage = data.stage or APP_STAGE
+    if stage not in ("PRE_FORUM", "FORUM_OFFLINE", "POST_FORUM"):
+        stage = "FORUM_OFFLINE"
+
+    # Forward to Supabase using service role key (bypasses RLS constraints)
+    try:
+        resp = supabase_client._http.post(
+            f"{supabase_client.rest_base}/initiatives",
+            headers=supabase_client.service_headers,
+            json={
+                "stage": stage.lower().replace("-", "_"),
+                "track": data.track,
+                "title": data.title,
+                "location_audience": data.location_audience,
+                "expected_result": data.expected_result,
+                "target_year": data.target_year,
+                "target_quarter_start": data.target_quarter_start,
+                "target_quarter_end": data.target_quarter_end,
+                "device_hash": device_hash,
+                "ton_wallet": ton_wallet,
+                "user_id": data.user_id,
+            },
+        )
+        if resp.status_code not in (201, 200):
+            raise HTTPException(status_code=502, detail=f"Supabase error: {resp.status_code} {resp.text[:200]}")
+
+        created = resp.json()
+        new_id = created.get("id")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Ошибка Supabase: {e}")
+
+    response = Response(content=json.dumps({"id": new_id, "success": True}), media_type="application/json")
+    response.set_cookie(key="device_id", value=device_id, httponly=True, samesite="lax")
+    return response
+
+
 # --- API: Admin ---
 
 def check_pin(x_pin: Optional[str] = Header(None)):

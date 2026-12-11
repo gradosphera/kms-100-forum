@@ -393,14 +393,31 @@ export async function fetchCaptcha(): Promise<CaptchaResponse | null> {
 // --- Create initiative ---
 
 export async function submitInitiative(data: InitiativeCreate): Promise<{ id: number; success: boolean }> {
-  // In cloud mode, submit directly to Supabase
+  const timeout = 10000; // 10s timeout for faster feedback
+
+  // 1. Vercel Edge Function proxy (bypasses Supabase IP restrictions)
+  try {
+    const res = await fetch('/api/initiatives/proxy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (res.ok) {
+      return res.json();
+    }
+    console.warn('Vercel proxy failed with status', res.status, '— trying direct Supabase');
+  } catch (e) {
+    console.warn('Vercel proxy unavailable, trying direct Supabase:', e);
+  }
+
+  // 2. Fallback: direct Supabase (cloud mode)
   if (isCloudMode && SUPABASE_URL) {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'apikey': SUPABASE_ANON_KEY,
       'Prefer': 'return=representation',
     };
-    // JWT-based anon keys (eyJ...) also need Authorization header for writes
     if (SUPABASE_ANON_KEY.startsWith('eyJ')) {
       headers['Authorization'] = `Bearer ${SUPABASE_ANON_KEY}`;
     }
@@ -408,7 +425,7 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
       method: 'POST',
       headers,
       body: JSON.stringify(data),
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!res.ok) {
       const text = await res.text();
@@ -418,12 +435,12 @@ export async function submitInitiative(data: InitiativeCreate): Promise<{ id: nu
     return { id: json.id, success: true };
   }
 
-  // Local/API mode — uses API_URL if set (GitHub Pages + separate backend)
+  // 3. Fallback: local API mode (Pi backend)
   const res = await fetch(apiPath('/api/initiatives'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(timeout),
   });
   if (!res.ok) {
     const text = await res.text();
