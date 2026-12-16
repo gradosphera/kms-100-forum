@@ -7,7 +7,7 @@ export const LOCAL_API_URL: string = import.meta.env.VITE_LOCAL_API_URL || 'http
 export const API_URL: string = import.meta.env.VITE_API_URL || '';
 export const FORUM_PIN: string = import.meta.env.VITE_FORUM_PIN || '2032';
 
-export const isCloudMode: boolean = APP_STAGE === 'PRE_FORUM' || APP_STAGE === 'POST_FORUM';
+export const isCloudMode: boolean = (APP_STAGE === 'PRE_FORUM' || APP_STAGE === 'POST_FORUM') && !!SUPABASE_URL;
 export const isOfflineMode: boolean = APP_STAGE === 'FORUM_OFFLINE';
 
 // --- Quarter helpers ---
