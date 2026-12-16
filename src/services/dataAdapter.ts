@@ -138,14 +138,24 @@ export async function fetchStatus(): Promise<{ is_open: boolean }> {
 }
 
 export async function fetchStats(): Promise<Stats> {
-  // Cloud mode: use Vercel proxy first (bypasses Cloudflare WAF), then direct Supabase
+  // Cloud mode: use Vercel proxy first (bypasses Cloudflare WAF)
   if (isCloudMode && API_URL && SUPABASE_URL) {
     try {
       const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
-      const res = await fetch(`${vercelUrl}/api/initiatives/proxy-stats`, {
+      const res = await fetch(`${vercelUrl}/api/initiatives/public-proxy?limit=1000`, {
         signal: AbortSignal.timeout(10000),
       });
-      if (res.ok) return res.json();
+      if (res.ok) {
+        const data: any[] = await res.json();
+        const by_track: Record<string, number> = {};
+        for (const t of Object.keys(TRACKS)) by_track[t] = 0;
+        data.forEach((row) => {
+          if (row.moderator_status !== 'rejected' && by_track[row.track] !== undefined) {
+            by_track[row.track]++;
+          }
+        });
+        return { total: data.filter(r => r.moderator_status !== 'rejected').length, by_track, is_open: true };
+      }
     } catch { /* fall through to direct Supabase */ }
   }
   if (isCloudMode && SUPABASE_URL) {
@@ -179,6 +189,29 @@ export async function fetchPublicInitiatives(
   if (track) params.track = track;
   if (stage) params.stage = stage;
   // Note: moderator_status is NOT sent as query param to Supabase — filtered client-side
+
+  // Cloud mode: use Vercel Edge Function proxy first (bypasses Cloudflare WAF)
+  if (isCloudMode && API_URL && SUPABASE_URL) {
+    try {
+      const qs = new URLSearchParams(params).toString();
+      const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
+      const res = await fetch(`${vercelUrl}/api/initiatives/public-proxy?${qs}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) {
+        const data: any[] = await res.json();
+        let result = data.map((row) => {
+          const stage = row.stage || 'forum_offline';
+          const source = stage === 'forum_offline' ? 'offline' : 'online';
+          return formatInitiative({ ...row, source });
+        });
+        if (moderator_status) {
+          result = result.filter((i) => i.moderator_status === moderator_status);
+        }
+        return result;
+      }
+    } catch { /* fall through to direct Supabase */ }
+  }
 
   if (isCloudMode && SUPABASE_URL) {
     try {
