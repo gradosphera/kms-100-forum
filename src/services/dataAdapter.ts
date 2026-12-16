@@ -126,6 +126,7 @@ export async function fetchStatus(): Promise<{ is_open: boolean }> {
     try {
       const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1' }), {
         headers: { 'apikey': SUPABASE_ANON_KEY },
+        signal: AbortSignal.timeout(5000),
       });
       return { is_open: res.ok };
     } catch {
@@ -137,7 +138,16 @@ export async function fetchStatus(): Promise<{ is_open: boolean }> {
 }
 
 export async function fetchStats(): Promise<Stats> {
-  // Cloud mode: fetch from Supabase and compute stats
+  // Cloud mode: use Vercel proxy first (bypasses Cloudflare WAF), then direct Supabase
+  if (isCloudMode && API_URL && SUPABASE_URL) {
+    try {
+      const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
+      const res = await fetch(`${vercelUrl}/api/initiatives/proxy-stats`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) return res.json();
+    } catch { /* fall through to direct Supabase */ }
+  }
   if (isCloudMode && SUPABASE_URL) {
     try {
       const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1000' }));
@@ -176,7 +186,7 @@ export async function fetchPublicInitiatives(
         headers: {
           'apikey': SUPABASE_ANON_KEY,
         },
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) {
         console.warn('Supabase fetch failed:', res.status, res.statusText);
@@ -467,6 +477,7 @@ export async function fetchUserInitiatives(userId: string): Promise<Initiative[]
         headers: {
           'apikey': SUPABASE_ANON_KEY,
         },
+        signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) return [];
       const data: any[] = await res.json();

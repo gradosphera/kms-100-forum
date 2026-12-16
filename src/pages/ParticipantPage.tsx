@@ -46,6 +46,7 @@ import TrackSelector from '@/components/TrackSelector';
 import QuarterRangeSlider from '@/components/QuarterRangeSlider';
 import MyInitiativesList from '@/components/MyInitiativesList';
 import InitiativeCard from '@/components/InitiativeCard';
+import LoadingSkeleton from '@/components/LoadingSkeleton';
 
 type WizardStep = 1 | 2 | 3 | 'success';
 
@@ -395,29 +396,50 @@ function InitiativesList({ trackFilter, setTrackFilter, onOpenDetail }: { trackF
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [showAll, setShowAll] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchPublicInitiatives(
+        trackFilter !== 'all' ? trackFilter : undefined,
+        100,
+        undefined,
+        showAll ? undefined : 'approved'
+      );
+      setInitiatives(data);
+    } catch (e: any) {
+      console.error('Failed to load initiatives:', e);
+      if (e.name === 'TimeoutError' || e.message?.includes('timed out')) {
+        setError('Сервер не отвечает. Проверьте интернет и нажмите «Повторить».');
+      } else {
+        setError('Не удалось загрузить инициативы. Нажмите «Повторить».');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [trackFilter, showAll]);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await fetchPublicInitiatives(
-          trackFilter !== 'all' ? trackFilter : undefined,
-          100,
-          undefined,
-          showAll ? undefined : 'approved'
-        );
-        setInitiatives(data);
-      } catch { /* ignore */ }
-      setLoading(false);
-    };
     load();
-  }, [trackFilter, showAll]);
+  }, [load]);
 
   const filtered = initiatives.filter((i) => {
     if (search && !i.title.toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
 
-  if (loading) return <Typography sx={{ textAlign: 'center', py: 4, color: '#666' }}>Загрузка...</Typography>;
+  if (loading) return <LoadingSkeleton count={3} />;
+
+  if (error) {
+    return (
+      <Box sx={{ textAlign: 'center', py: 4 }}>
+        <Typography variant="body2" sx={{ color: '#f44336', mb: 2 }}>{error}</Typography>
+        <Button variant="outlined" size="small" onClick={load}>Повторить</Button>
+      </Box>
+    );
+  }
 
   if (filtered.length === 0) {
     return <Typography sx={{ textAlign: 'center', py: 4, color: '#666' }}>Инициатив пока нет</Typography>;
