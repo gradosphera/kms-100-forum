@@ -106,7 +106,7 @@ export default function InitiativeDetailPanel({ initiative, onClose }: Initiativ
           borderRadius: '15px 15px 0 0',
           border: '1px solid #e0e0e0',
           zIndex: 121,
-          transform: 'translateY(100%)',
+          transform: 'translateX(-50%) translateY(100%)',
           transition: 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
           display: 'flex',
           flexDirection: 'column',
