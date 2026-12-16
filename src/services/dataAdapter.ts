@@ -138,11 +138,30 @@ export async function fetchStatus(): Promise<{ is_open: boolean }> {
 }
 
 export async function fetchStats(): Promise<Stats> {
-  // Cloud mode: fetch from Supabase directly
+  // Cloud mode: use Vercel proxy first (bypasses Cloudflare WAF), then direct Supabase
+  if (isCloudMode && API_URL && SUPABASE_URL) {
+    try {
+      const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
+      const res = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&limit=1000`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) {
+        const data: any[] = await res.json();
+        const by_track: Record<string, number> = {};
+        for (const t of Object.keys(TRACKS)) by_track[t] = 0;
+        data.forEach((row) => {
+          if (row.moderator_status !== 'rejected' && by_track[row.track] !== undefined) {
+            by_track[row.track]++;
+          }
+        });
+        return { total: data.filter(r => r.moderator_status !== 'rejected').length, by_track, is_open: true };
+      }
+    } catch { /* fall through to direct Supabase */ }
+  }
   if (isCloudMode && SUPABASE_URL) {
     try {
       const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1000' }), {
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) return { total: 0, by_track: {}, is_open: true };
       const data: any[] = await res.json();
@@ -173,13 +192,37 @@ export async function fetchPublicInitiatives(
   if (stage) params.stage = stage;
   // Note: moderator_status is NOT sent as query param to Supabase — filtered client-side
 
+  // Cloud mode: use Vercel proxy first (bypasses Cloudflare WAF), then direct Supabase
+  if (isCloudMode && API_URL && SUPABASE_URL) {
+    try {
+      const qs = new URLSearchParams(params).toString();
+      const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
+      const res = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&${qs}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (res.ok) {
+        const data: any[] = await res.json();
+        let result = data.map((row) => {
+          const stage = row.stage || 'forum_offline';
+          const source = stage === 'forum_offline' ? 'offline' : 'online';
+          return formatInitiative({ ...row, source });
+        });
+        // Filter by moderator_status client-side (Supabase doesn't support it as query param)
+        if (moderator_status) {
+          result = result.filter((i) => i.moderator_status === moderator_status);
+        }
+        return result;
+      }
+    } catch { /* fall through to direct Supabase */ }
+  }
+
   if (isCloudMode && SUPABASE_URL) {
     try {
       const res = await fetch(buildSupabaseUrl('initiatives', params), {
         headers: {
           'apikey': SUPABASE_ANON_KEY,
         },
-        signal: AbortSignal.timeout(3000),
+        signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) {
         console.warn('Supabase fetch failed:', res.status, res.statusText);
