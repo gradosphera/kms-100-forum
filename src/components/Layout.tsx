@@ -1,4 +1,4 @@
-import { useState, useEffect, createContext, useContext } from 'react';
+import { useState, useEffect, useRef, createContext, useContext } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Box,
@@ -70,8 +70,8 @@ function TabPanel(props: TabPanelProps) {
 
 function StageBanner({ stage }: { stage: string }) {
   const messages: Record<string, string> = {
-    PRE_FORUM: '📋 Идёт предварительный сбор инициатив к Слёту городских сообществ 11 декабря',
-    POST_FORUM: '🗳️ После Слёта — приём новых инициатив и голосование в ДАО Градосфера',
+    PRE_FORUM: '📋 Предварительный сбор инициатив к Слёту городских сообществ 11 декабря',
+    POST_FORUM: '📋 Сбор и мониторинг инициатив к 100-летию Комсомольска-на-Амуре (2027–2032)',
     FORUM_OFFLINE: '📍 Режим офлайн-форума',
   };
 
@@ -116,6 +116,25 @@ export default function Layout({ stage, children }: LayoutProps) {
       (window as any).Telegram.WebApp.ready();
       (window as any).Telegram.WebApp.expand();
     }
+  }, []);
+
+  // Iframe resize reporting via ResizeObserver
+  const resizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sendResize = () => {
+      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
+      resizeTimerRef.current = setTimeout(() => {
+        window.parent.postMessage({ type: 'kms-forum-resize', height: document.body.scrollHeight }, '*');
+      }, 500);
+    };
+    const observer = new ResizeObserver(sendResize);
+    observer.observe(document.body);
+    sendResize();
+    return () => {
+      observer.disconnect();
+      if (resizeTimerRef.current) clearTimeout(resizeTimerRef.current);
+    };
   }, []);
 
   // Auto-switch tab based on route

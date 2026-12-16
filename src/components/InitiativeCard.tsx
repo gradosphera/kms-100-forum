@@ -1,6 +1,6 @@
 import { Box, Typography, Chip, Paper } from '@mui/material';
 import { CalendarToday } from '@mui/icons-material';
-import StatusBadge from '@/components/StatusBadge';
+import StatusBadge, { StageBadge, RewardBadge } from '@/components/StatusBadge';
 import { getTrackIcon, getTrackLabel, quarterToRange } from '@/config/env';
 import { Initiative } from '@/services/dataAdapter';
 
@@ -16,7 +16,7 @@ function truncateText(text: string | undefined, maxLength: number): string {
 }
 
 export default function InitiativeCard({ initiative, onOpenDetail }: InitiativeCardProps) {
-  const { id, track, title, location_audience, expected_result, moderator_status, source, target_quarter_start, target_quarter_end, target_year, created_at, dao_proposal_url } = initiative;
+  const { id, track, title, location_audience, expected_result, moderator_status, source, stage, reward_status, ton_wallet, target_quarter_start, target_quarter_end, target_year, created_at, dao_proposal_url } = initiative;
 
   const period = target_quarter_start && target_quarter_end
     ? quarterToRange(target_quarter_start, target_quarter_end)
@@ -49,6 +49,13 @@ export default function InitiativeCard({ initiative, onOpenDetail }: InitiativeC
           sx={{ fontSize: '0.7rem', height: 22 }}
         />
       </Box>
+
+      {/* Stage badge */}
+      {stage && (
+        <Box sx={{ mb: 0.75 }}>
+          <StageBadge stage={stage} />
+        </Box>
+      )}
 
       {/* Title */}
       <Typography
@@ -98,6 +105,18 @@ export default function InitiativeCard({ initiative, onOpenDetail }: InitiativeC
         </Typography>
       </Box>
 
+      {/* Reward status and TON wallet */}
+      {(reward_status === 'eligible' || reward_status === 'minted') && (
+        <Box sx={{ mb: 0.75 }}>
+          <RewardBadge status={reward_status} />
+        </Box>
+      )}
+      {ton_wallet && (
+        <Typography variant="caption" sx={{ color: '#666', display: 'block', mb: 0.75 }}>
+          TON: {ton_wallet.slice(0, 4)}...{ton_wallet.slice(-4)}
+        </Typography>
+      )}
+
       {/* DAO proposal link or "Подробнее" button */}
       {dao_proposal_url ? (
         <Box sx={{ mt: 0.5 }}>
@@ -105,9 +124,19 @@ export default function InitiativeCard({ initiative, onOpenDetail }: InitiativeC
             href={dao_proposal_url}
             target="_blank"
             rel="noopener"
-            style={{ color: '#1a237e', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              padding: '6px 16px',
+              borderRadius: 40,
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              textDecoration: 'none',
+              color: 'white',
+              backgroundColor: '#1a237e',
+            }}
           >
-            Голосование ДАО →
+            Обсудить на форуме →
           </a>
         </Box>
       ) : (

@@ -1,6 +1,6 @@
 export type AppStage = 'PRE_FORUM' | 'FORUM_OFFLINE' | 'POST_FORUM';
 
-export const APP_STAGE: AppStage = (import.meta.env.VITE_APP_STAGE || 'FORUM_OFFLINE') as AppStage;
+export const APP_STAGE: AppStage = (import.meta.env.VITE_APP_STAGE || 'POST_FORUM') as AppStage;
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL || '';
 export const SUPABASE_ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 export const LOCAL_API_URL: string = import.meta.env.VITE_LOCAL_API_URL || 'http://192.168.4.1';
@@ -87,7 +87,7 @@ export const TRACKS: TrackOption[] = [
     color: '#FF9800',
   },
   {
-    id: 'infopolicy',
+    id: 'info_policy',
     label: 'Информационная политика',
     icon: '📢',
     description: 'Информирование жителей и обратная связь',

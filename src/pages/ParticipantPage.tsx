@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box,
   Card,
@@ -474,6 +475,7 @@ function InitiativesList({ trackFilter, setTrackFilter, onOpenDetail }: { trackF
 export default function ParticipantPage() {
   const { tabValue, setTabValue } = useTabContext();
   const { setSelectedInitiative } = useDetailContext();
+  const [searchParams] = useSearchParams();
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
   const [wizardState, setWizardState] = useState<WizardState>({
     selectedTrack: null,
@@ -487,6 +489,19 @@ export default function ParticipantPage() {
   const [walletAddress, setWalletAddress] = useState('');
   const [isClosed, setIsClosed] = useState(false);
   const [trackFilter, setTrackFilter] = useState('all');
+
+  // Auto-select track from URL (?track=...)
+  useEffect(() => {
+    const track = searchParams.get('track');
+    if (track) {
+      const validTracks = TRACKS.map((t) => t.id);
+      if (validTracks.includes(track)) {
+        setWizardState((s) => ({ ...s, selectedTrack: track }));
+        setTrackFilter(track);
+        setTabValue(0);
+      }
+    }
+  }, [searchParams, setTabValue]);
 
   useEffect(() => {
     let cancelled = false;

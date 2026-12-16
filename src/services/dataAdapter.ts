@@ -21,6 +21,7 @@ export interface Initiative {
   moderator_status: string;
   moderator_note?: string;
   source: 'online' | 'offline';
+  stage?: string;
   ton_wallet?: string;
   reward_status?: string;
   external_uid?: string;
@@ -263,6 +264,7 @@ export async function updateInitiative(
     moderator_status?: string;
     moderator_note?: string;
     reward_status?: string;
+    dao_proposal_url?: string;
   }
 ): Promise<boolean> {
   if (isCloudMode && SUPABASE_URL) {
