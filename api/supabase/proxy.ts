@@ -45,15 +45,27 @@ export default async function handler(request: Request): Promise<Response> {
 
   const url = new URL(request.url);
   const table = url.searchParams.get('table') || 'initiatives';
-  const limit = url.searchParams.get('limit') || '1000';
   const prefer = url.searchParams.get('prefer');
 
+  // Build Supabase query params from all query params EXCEPT 'table'
+  // This forwards track, stage, limit, and any other filter params
+  const params = new URLSearchParams();
+  for (const [key, value] of url.searchParams) {
+    if (key !== 'table') {
+      params.set(key, value);
+    }
+  }
+  // Default limit to 1000 if not specified
+  if (!params.has('limit')) {
+    params.set('limit', '1000');
+  }
+
   const supabaseUrl = `${SUPABASE_URL}/rest/v1/${table}`;
-  const params = new URLSearchParams({ limit });
-  if (prefer) params.set('prefer', prefer);
 
   try {
-    const response = await fetch(`${supabaseUrl}?${params}`, {
+    const queryString = params.toString();
+    const fullUrl = queryString ? `${supabaseUrl}?${queryString}` : supabaseUrl;
+    const response = await fetch(fullUrl, {
       method: 'GET',
       headers: {
         'apikey': SUPABASE_ANON,
