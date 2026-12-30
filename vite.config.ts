@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
   const base = env.VITE_BASE_URL || '/';
 
   return {
+    envPrefix: ['VITE_', 'API_'],
     plugins: [react(), nodePolyfills()],
     base,
     resolve: {
