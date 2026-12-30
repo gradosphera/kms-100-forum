@@ -143,7 +143,7 @@ export async function fetchStats(): Promise<Stats> {
     try {
       const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
       const res = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&limit=1000`, {
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       });
       if (res.ok) {
         const data: any[] = await res.json();
@@ -156,12 +156,14 @@ export async function fetchStats(): Promise<Stats> {
         });
         return { total: data.filter(r => r.moderator_status !== 'rejected').length, by_track, is_open: true };
       }
-    } catch { /* fall through to direct Supabase */ }
+    } catch (e) {
+      console.warn('Proxy stats fetch failed, falling back to direct Supabase:', e);
+    }
   }
   if (isCloudMode && SUPABASE_URL) {
     try {
       const res = await fetch(buildSupabaseUrl('initiatives', { limit: '1000' }), {
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) return { total: 0, by_track: {}, is_open: true };
       const data: any[] = await res.json();
@@ -198,7 +200,7 @@ export async function fetchPublicInitiatives(
       const qs = new URLSearchParams(params).toString();
       const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
       const res = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&${qs}`, {
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       });
       if (res.ok) {
         const data: any[] = await res.json();
@@ -213,7 +215,9 @@ export async function fetchPublicInitiatives(
         }
         return result;
       }
-    } catch { /* fall through to direct Supabase */ }
+    } catch (e) {
+      console.warn('Proxy fetch failed, falling back to direct Supabase:', e);
+    }
   }
 
   if (isCloudMode && SUPABASE_URL) {
@@ -222,7 +226,7 @@ export async function fetchPublicInitiatives(
         headers: {
           'apikey': SUPABASE_ANON_KEY,
         },
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) {
         console.warn('Supabase fetch failed:', res.status, res.statusText);
@@ -376,12 +380,12 @@ export async function fetchSyncStatus(pin: string): Promise<SyncStatus> {
     const vercelUrl = API_URL.endsWith('/') ? API_URL.slice(0, -1) : API_URL;
     try {
       const res = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&limit=1`, {
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) return { supabase_connected: false, supabase_count: 0, local_count: 0, unsynced_local: 0, app_stage: APP_STAGE };
       
       const countRes = await fetch(`${vercelUrl}/api/supabase/proxy?table=initiatives&limit=0&prefer=count`, {
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       });
       const countData: any = countRes.ok ? await countRes.json() : { count: 0 };
       const count = countData.count || 0;

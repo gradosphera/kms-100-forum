@@ -410,9 +410,20 @@ function InitiativesList({ trackFilter, setTrackFilter, onOpenDetail }: { trackF
         showAll ? undefined : 'approved'
       );
       setInitiatives(data);
-      setToCache(cacheKey(trackFilter !== 'all' ? trackFilter : undefined, showAll), data);
+      if (data.length > 0) {
+        setToCache(cacheKey(trackFilter !== 'all' ? trackFilter : undefined, showAll), data);
+      }
     } catch (e: any) {
       console.error('Failed to load initiatives:', e);
+      // On error, try to restore from cache
+      const key = cacheKey(trackFilter !== 'all' ? trackFilter : undefined, showAll);
+      const cached = getFromCache<Initiative[]>(key);
+      if (cached && cached.length > 0) {
+        console.log('Restoring from cache:', cached.length, 'items');
+        setInitiatives(cached);
+        setLoading(false);
+        return;
+      }
       if (e.name === 'TimeoutError' || e.message?.includes('timed out')) {
         setError('Сервер не отвечает. Проверьте интернет и нажмите «Повторить».');
       } else {
