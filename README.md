@@ -9,6 +9,7 @@
 - **Админ**: PIN-код 2032 → управление заявками, экспорт PDF, DAO JSON, BLG ведомость, синхронизация
 - **Публичный экран**: QR-код для подключения + живая лента инициатив
 - **TON Connect**: опциональная привязка TON-кошелька для жетонов «Благо» (BLG) и голосования в ДАО
+- **GitHub Sync**: автоматическая выгрузка подтверждённых инициатив в raw JSON каждые 15 минут
 
 ## Стек
 
@@ -42,6 +43,12 @@ kms-100-forum/
 ├── static/                       # Старые HTML-шаблоны (legacy)
 ├── deploy/                       # Конфиги деплоя
 ├── .env.example                  # Шаблон переменных окружения
+├── scripts/                      # Скрипты синхронизации с Supabase
+│   ├── fetch_initiatives.py      # Экспорт approved инициатив в GitHub
+│   ├── .env.example              # Переменные для sync-скрипта
+│   └── deploy/                   # systemd timer + service
+├── data/                         # Локальный кэш initiatives.json
+├── .github/workflows/            # GitHub Actions
 └── README.md                     # Этот файл
 ```
 
@@ -189,6 +196,71 @@ cp .env.example .env
 2. **Выгрузить в Supabase** — отправляет все локальные инициативы в облако (после форума)
 
 Синхронизация использует `external_uid` (UUID) как уникальный ключ для upsert, гарантируя отсутствие дублей.
+
+### Синхронизация с GitHub
+
+Автоматический скрипт выгружает подтверждённые инициативы из Supabase в raw JSON-файл в репозитории. Работает на одноплатном компьютере (Raspberry Pi) через systemd timer каждые 15 минут.
+
+**Прямая ссылка на данные:**
+```
+https://raw.githubusercontent.com/gradosphera/kms-100-forum/main/data/initiatives.json
+```
+
+**Формат JSON:**
+```json
+{
+  "meta": {
+    "exported_at": "2026-12-31T14:00:00Z",
+    "count": 42,
+    "source": "https://<project>.supabase.co"
+  },
+  "initiatives": [
+    {
+      "id": 1,
+      "external_uid": "...",
+      "track": "blagoustroystvo",
+      "title": "...",
+      "location_audience": "...",
+      "expected_result": "...",
+      "target_year": "...",
+      "moderator_status": "approved",
+      "moderator_note": "...",
+      "ton_wallet": "...",
+      "reward_status": "none",
+      "created_at": "..."
+    }
+  ]
+}
+```
+
+**Установка на одноплатном компьютере:**
+
+```bash
+# 1. Установить зависимости
+pip install httpx python-dotenv
+
+# 2. Настроить переменные окружения
+cp scripts/.env.example scripts/.env
+# Заполнить scripts/.env ключами Supabase и GitHub
+
+# 3. Установить systemd timer
+sudo cp scripts/deploy/initiatives-sync.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now initiatives-sync.timer
+```
+
+**Переменные окружения:**
+
+| Переменная | Описание |
+|------------|----------|
+| `SUPABASE_URL` | URL Supabase проекта |
+| `SUPABASE_ANON_KEY` | anon key для чтения |
+| `GITHUB_TOKEN` | PAT с scope `contents: write` |
+| `GITHUB_REPO` | формат `owner/repo` |
+
+**Первоначальная инициализация:**
+
+Запустите workflow вручную через GitHub UI (Actions → Init data/initiatives.json → Run workflow), чтобы создать пустой `data/initiatives.json` в ветке `main`.
 
 ### DataAdapter
 

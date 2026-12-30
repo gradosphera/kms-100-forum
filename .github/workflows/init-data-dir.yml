@@ -1,0 +1,38 @@
+name: Init data/initiatives.json
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  init-data-dir:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Create data/initiatives.json
+        run: |
+          mkdir -p data
+          cat > data/initiatives.json <<'EOF'
+          {
+            "meta": {
+              "exported_at": "${{ github.event.head_commit.timestamp }}",
+              "count": 0,
+              "source": "https://github.com/${{ github.repository }}"
+            },
+            "initiatives": []
+          }
+          EOF
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/initiatives.json
+          git commit -m "chore: init data/initiatives.json [skip ci]" || echo "No changes to commit"
+          git push

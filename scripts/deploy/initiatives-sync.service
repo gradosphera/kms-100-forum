@@ -1,0 +1,13 @@
+[Unit]
+Description=KMS-100 Forum Initiatives Sync to GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/ton/Github/kms-100-forum
+EnvironmentFile=/home/ton/Github/kms-100-forum/scripts/.env
+ExecStart=/usr/bin/python3 /home/ton/Github/kms-100-forum/scripts/fetch_initiatives.py
+StandardOutput=journal
+StandardError=journal
