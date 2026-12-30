@@ -4,7 +4,7 @@ export const APP_STAGE: AppStage = (import.meta.env.VITE_APP_STAGE || 'POST_FORU
 export const SUPABASE_URL: string = import.meta.env.VITE_SUPABASE_URL || '';
 export const SUPABASE_ANON_KEY: string = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
 export const LOCAL_API_URL: string = import.meta.env.VITE_LOCAL_API_URL || 'http://192.168.4.1';
-export const API_URL: string = import.meta.env.API_URL || import.meta.env.VITE_API_URL || '';
+export const API_URL: string = import.meta.env.API_URL || '';
 export const FORUM_PIN: string = import.meta.env.VITE_FORUM_PIN || '2032';
 
 export const isCloudMode: boolean = APP_STAGE === 'PRE_FORUM' || APP_STAGE === 'POST_FORUM';
