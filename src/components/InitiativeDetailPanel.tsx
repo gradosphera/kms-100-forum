@@ -16,7 +16,7 @@ if (typeof document !== 'undefined' && !document.getElementById(STYLE_ID)) {
       pointer-events: auto !important;
     }
     .detail-panel.open {
-      transform: translateY(0) !important;
+      transform: translate(-50%, -50%) scale(1) !important;
     }
   `;
   document.head.appendChild(style);
@@ -97,17 +97,18 @@ export default function InitiativeDetailPanel({ initiative, onClose }: Initiativ
         className={`detail-panel ${isOpen ? 'open' : ''}`}
         sx={{
           position: 'fixed',
-          bottom: 0,
+          top: '50%',
           left: '50%',
           width: '100%',
           maxWidth: 560,
-          height: '68%',
+          maxHeight: '80vh',
+          height: 'auto',
           background: 'white',
-          borderRadius: '15px 15px 0 0',
+          borderRadius: 2,
           border: '1px solid #e0e0e0',
           zIndex: 121,
-          transform: 'translateX(-50%) translateY(100%)',
-          transition: 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
+          transform: 'translate(-50%, -50%) scale(0.9)',
+          transition: 'transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',

@@ -40,6 +40,7 @@ import {
   fetchPublicInitiatives,
   fetchStatus,
 } from '@/services/dataAdapter';
+import { getFromCache, setToCache, cacheKey } from '@/services/cache';
 import TonConnectBlock from '@/components/TonConnectBlock';
 import { useTabContext, useDetailContext } from '@/components/Layout';
 import TrackSelector from '@/components/TrackSelector';
@@ -409,6 +410,7 @@ function InitiativesList({ trackFilter, setTrackFilter, onOpenDetail }: { trackF
         showAll ? undefined : 'approved'
       );
       setInitiatives(data);
+      setToCache(cacheKey(trackFilter !== 'all' ? trackFilter : undefined, showAll), data);
     } catch (e: any) {
       console.error('Failed to load initiatives:', e);
       if (e.name === 'TimeoutError' || e.message?.includes('timed out')) {
@@ -421,7 +423,19 @@ function InitiativesList({ trackFilter, setTrackFilter, onOpenDetail }: { trackF
     }
   }, [trackFilter, showAll]);
 
+  // Initial load: try cache first, then fetch fresh data
   useEffect(() => {
+    let cancelled = false;
+    const key = cacheKey(trackFilter !== 'all' ? trackFilter : undefined, showAll);
+    const cached = getFromCache<Initiative[]>(key);
+
+    if (cached && cached.length > 0 && !cancelled) {
+      setInitiatives(cached);
+      setLoading(false);
+      setError(null);
+    }
+
+    // Always fetch fresh data in background
     load();
   }, [load]);
 
